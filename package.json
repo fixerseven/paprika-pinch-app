@@ -10,7 +10,8 @@
     "test": "vitest run",
     "db:migrate": "tsx scripts/migrate.ts",
     "import": "tsx scripts/import.ts",
-    "connections": "tsx scripts/connections.ts"
+    "connections": "tsx scripts/connections.ts",
+    "publish": "tsx scripts/publish.ts"
   },
   "engines": {
     "node": ">=20"

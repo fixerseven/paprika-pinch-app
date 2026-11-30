@@ -6,6 +6,8 @@ import { requireApprover } from "@/lib/session";
 import { STATE_LABEL, loudFlags } from "@/lib/labels";
 import { MANY_PAGES, groupByPage, relDay } from "@/lib/pages";
 import { todayIn } from "@/lib/time";
+import { loadBrandConfig } from "@/lib/brands";
+import { awaitingConfirm } from "@/lib/publish";
 import Icon from "./ui/Icon";
 import PageTile from "./ui/PageTile";
 import Wordmark from "./ui/Wordmark";
@@ -31,6 +33,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
   const held = (db.prepare("SELECT COUNT(*) AS n FROM posts WHERE state = 'held'").get() as { n: number }).n;
   const withMakers = listRevisions(db).length;
   const issues = channelIssues(db);
+  const toConfirm = awaitingConfirm(db, loadBrandConfig()).length;
   const todays = getCalendar(db, { from: today, days: 1 })
     .flatMap((d) => d.brands.flatMap((b) => b.slots.flatMap((s) => s.posts)))
     .filter((p) => p.state !== "rejected")
@@ -55,10 +58,19 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
         <p className="date">{dateLabel}</p>
       </div>
       <header className="page-head">
-        <h1>{cards.length ? `${cards.length} to review` : "All clear"}</h1>
+        <h1>{cards.length ? `${cards.length} to review` : toConfirm ? `${toConfirm} to confirm` : "All clear"}</h1>
       </header>
 
       <ChannelIssues issues={issues} />
+
+      {toConfirm > 0 && cards.length > 0 && (
+        <Link href="/today" className="quiet">
+          <span>
+            Confirm {toConfirm} {toConfirm === 1 ? "post" : "posts"} for today
+          </span>
+          <Icon name="right" />
+        </Link>
+      )}
 
       {cards.length > 0 && (
         <>
@@ -206,7 +218,14 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
           </Link>
         </div>
       )}
-      {cards.length > 0 && <div style={{ height: 76 }} />}
+      {cards.length === 0 && toConfirm > 0 && (
+        <div className="cta">
+          <Link href="/today" className="pri">
+            Confirm {toConfirm} for today
+          </Link>
+        </div>
+      )}
+      {(cards.length > 0 || toConfirm > 0) && <div style={{ height: 76 }} />}
     </div>
   );
 }

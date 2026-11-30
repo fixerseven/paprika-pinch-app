@@ -2,11 +2,11 @@
 
 One place to approve every social post, for every brand and page. Nath swipes a post once to approve the content, then once more on the day it goes out. Nothing reaches Postiz without both.
 
-This is **phase 1 (foundation)**: the data model, a read-only importer for the Andar and Nest post queues, and a Calendar of every imported post. Pinch doesn't post, schedule, or change anything yet. The current pipeline (Postiz, Hermes, the Dropbox queues, `andar yes`) keeps running until each brand is switched over.
+Pinch imports the Andar and Nest post queues, shows every post on a Calendar, takes Nath's yes on each post, and (phase 3) sends confirmed posts to Postiz itself. Every page starts on the old pipeline (Postiz drafts, Hermes, the Dropbox queues, `andar yes`), where Pinch only reads. A page posts through Pinch only once it is switched over (see Publishing).
 
 ## Rules built in
 
-- **Nothing posts without Nath's yes.** Pinch has no way to post yet; publishing arrives in phase 3 behind the day-of confirm. A yes counts only for the exact version Nath saw: a new version from a maker goes back to review. Posts the old queue marked ready still show in Review as "Needs your yes" until Nath approves them in Pinch.
+- **Nothing posts without Nath's yes.** Pinch sends a post to Postiz only with both yeses on the same version: the content approval in Review, and the day-of confirm on the day it goes out. Both are checked again right before every call that creates a post in Postiz. A yes counts only for the exact version Nath saw: a new version from a maker goes back to review. Posts the old queue marked ready still show in Review as "Needs your yes" until Nath approves them in Pinch.
 - **Never mix Andar and Nest.** Each brand reads only its own folder. Post ids must match the brand's pattern (`A…` for Andar, anything else for Nest), so an Andar id in Nest's queue is skipped, not imported. Media paths can't leave the brand folder, and the database refuses to point a post at another brand's channel.
 - **Mac mini only.** Run it there, next to Postiz. Over Tailscale for the app, and through a Cloudflare Tunnel at pinch.hellopaprika.com for Claude (see Connect Claude). Every page and API needs the passcode or a token.
 
@@ -114,14 +114,41 @@ echo 'PINCH_PUBLIC_URL=https://pinch.hellopaprika.com' >> .env
 npm run build && launchctl kickstart -k gui/$(id -u)/com.paprika.pinch
 ```
 
+## Publishing (phase 3)
+
+How a post goes out once its page is switched over:
+
+1. **Approve** in Review (the content yes, for that exact version).
+2. **Confirm on the day.** On the morning of a post's day, the inbox says "Confirm N for today" and opens `/today`; each post's page also has "Confirm for 12:00 today". Confirming is only possible on the post's own day (Manila time), and only for the version approved.
+3. **The publisher** (`npm run publish`, every minute from a LaunchAgent) uploads the files from the brand's own folder to Postiz and creates one scheduled Postiz post per channel and part, for the post's slot. A missed slot goes out two minutes after the confirm. Carousels keep their order, stories go to Instagram only and uncaptioned (Postiz can't post Facebook stories), Instagram gets `post_type` post or story.
+4. **Status** comes back from Postiz on each run: Scheduled, then Posted (with a link) or Failed (with the reason).
+
+Taking it back: **Stop, don't post** on the post's page (or Undo within 10 seconds of the confirm) moves it to On hold, and the next run deletes it from Postiz. A new version from a maker or the old queue does the same, and needs both yeses again. A post already live can't be stopped from Pinch.
+
+Safety checks before anything is sent: the page must have `"publishing": "pinch"`; every channel id must exist in Postiz, be the platform it claims, and carry the page's name (the account name or profile in Postiz must match `name` in `config/brands.json`); a channel id set up for two brands is refused; files must exist inside the brand's folder; captions can't be empty or still hold `TBD`, `[PRICE`…; Threads captions must fit 500 characters. If one check fails, nothing for that post is sent. Each send is claimed in the database first, so a crash can never post twice: a clear "no" from Postiz shows "Try again"; a timeout asks Nath to check Postiz first.
+
+**Set up on the Mac mini** (Postiz already runs there, at `http://localhost:4007/api`):
+
+```bash
+# The publisher reads POSTIZ_API_URL / POSTIZ_API_KEY from .env, or else from
+# ~/.config/nest-postiz/env, which the old scripts already use.
+npm run publish -- check          # tests the key and checks every channel id against Postiz
+sed "s#__HOME__#$HOME#g" deploy/launchd/com.paprika.pinch-publish.plist > ~/Library/LaunchAgents/com.paprika.pinch-publish.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.paprika.pinch-publish.plist
+```
+
+With no page switched over, the publisher only keeps the status of Pinch's own Postiz posts up to date: it never touches legacy drafts.
+
+**Switch a page over** (only when Nath says so): turn off its old scripts (`push`/`approve`, the Hermes `andar yes` job) so two systems never post the same thing, set `"publishing": "pinch"` on the brand in `config/brands.json`, run `npm run publish -- --dry-run` to see what it would send, then restart Pinch. Drafts the old scripts already made stay in Postiz as they are; delete them there if Pinch is going to send those posts instead.
+
 ## Data model
 
-`db/migrations/001_init.sql`: Brand → Channel; Post → Version → Media; Post → channels per part; Decision (every swipe, plus import records); Publish job (Postiz post ids and status); Import run. `002_review.sql` adds undo tracking to decisions. `003_connector.sql` adds OAuth clients, connections and tokens for the Claude connector, and `decisions.via`.
+`db/migrations/001_init.sql`: Brand → Channel; Post → Version → Media; Post → channels per part; Decision (every swipe, plus import records); Publish job (Postiz post ids and status); Import run. `002_review.sql` adds undo tracking to decisions. `003_connector.sql` adds OAuth clients, connections and tokens for the Claude connector, and `decisions.via`. `004_publishing.sql` lets a publish job be claimed before Postiz answers, remembers the version it sent, and adds `cancelled` and the live post's link.
 
 ## Develop
 
 ```bash
-npm test          # parsers, importer, review and maker API, against fixtures in tests/fixtures
+npm test          # parsers, importer, review, maker API and publisher (against a fake Postiz), with fixtures in tests/fixtures
 npm run typecheck
 npm run dev
 ```
@@ -129,7 +156,7 @@ npm run dev
 ## Phases
 
 1. Foundation: data model, importer, Calendar.
-2. **Review stack** (this): swipe to approve, reject, revise with a comment, undo; maker API `POST /api/posts`.
-3. Day-of confirm and publishing: Today screen, Postiz API worker, status polling, 08:00 Telegram nudge. Then switch Andar over.
+2. Review stack: swipe to approve, reject, revise with a comment, undo; maker API `POST /api/posts`.
+3. **Day-of confirm and publishing** (this): Today screen, Postiz publisher, status from Postiz. Still to come: the 08:00 Telegram nudge. Then switch Andar over.
 4. Nest move: Threads channel, a week side by side, then retire the old Nest pieces.
 5. Polish: Health screen, token reminders, Reel sound. (The MCP server arrived early: see Connect Claude.)
