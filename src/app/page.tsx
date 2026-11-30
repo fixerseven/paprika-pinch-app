@@ -8,6 +8,8 @@ import { MANY_PAGES, groupByPage, relDay } from "@/lib/pages";
 import { todayIn } from "@/lib/time";
 import { loadBrandConfig } from "@/lib/brands";
 import { awaitingConfirm } from "@/lib/publish";
+import { publishHealth } from "@/lib/health";
+import PublishIssues from "./ui/PublishIssues";
 import Icon from "./ui/Icon";
 import PageTile from "./ui/PageTile";
 import Wordmark from "./ui/Wordmark";
@@ -33,7 +35,9 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
   const held = (db.prepare("SELECT COUNT(*) AS n FROM posts WHERE state = 'held'").get() as { n: number }).n;
   const withMakers = listRevisions(db).length;
   const issues = channelIssues(db);
-  const toConfirm = awaitingConfirm(db, loadBrandConfig()).length;
+  const brandConfig = loadBrandConfig();
+  const toConfirm = awaitingConfirm(db, brandConfig).length;
+  const publishIssues = publishHealth(db, brandConfig);
   const todays = getCalendar(db, { from: today, days: 1 })
     .flatMap((d) => d.brands.flatMap((b) => b.slots.flatMap((s) => s.posts)))
     .filter((p) => p.state !== "rejected")
@@ -62,6 +66,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
       </header>
 
       <ChannelIssues issues={issues} />
+      <PublishIssues issues={publishIssues} />
 
       {toConfirm > 0 && cards.length > 0 && (
         <Link href="/today" className="quiet">

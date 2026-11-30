@@ -133,9 +133,12 @@ Safety checks before anything is sent: the page must have `"publishing": "pinch"
 # The publisher reads POSTIZ_API_URL / POSTIZ_API_KEY from .env, or else from
 # ~/.config/nest-postiz/env, which the old scripts already use.
 npm run publish -- check          # tests the key and checks every channel id against Postiz
+npm run publish -- check --draft  # plus a round-trip per channel: test image, Postiz DRAFT, found, deleted (nothing is published)
 sed "s#__HOME__#$HOME#g" deploy/launchd/com.paprika.pinch-publish.plist > ~/Library/LaunchAgents/com.paprika.pinch-publish.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.paprika.pinch-publish.plist
 ```
+
+**Keeping an eye on it.** The publisher records a heartbeat each run. The inbox shows a red line when it hasn't run for 5 minutes or hit an error, when a post didn't go out, when a confirmed post hasn't reached Postiz within 10 minutes, or when a post's time passed without a confirm. With `PINCH_TELEGRAM_BOT_TOKEN` and `PINCH_TELEGRAM_CHAT_ID` set, the same problems go to Telegram, once each. The log is `data/publish.log` (it only writes when something happens).
 
 With no page switched over, the publisher only keeps the status of Pinch's own Postiz posts up to date: it never touches legacy drafts.
 
@@ -143,7 +146,7 @@ With no page switched over, the publisher only keeps the status of Pinch's own P
 
 ## Data model
 
-`db/migrations/001_init.sql`: Brand → Channel; Post → Version → Media; Post → channels per part; Decision (every swipe, plus import records); Publish job (Postiz post ids and status); Import run. `002_review.sql` adds undo tracking to decisions. `003_connector.sql` adds OAuth clients, connections and tokens for the Claude connector, and `decisions.via`. `004_publishing.sql` lets a publish job be claimed before Postiz answers, remembers the version it sent, and adds `cancelled` and the live post's link.
+`db/migrations/001_init.sql`: Brand → Channel; Post → Version → Media; Post → channels per part; Decision (every swipe, plus import records); Publish job (Postiz post ids and status); Import run. `002_review.sql` adds undo tracking to decisions. `003_connector.sql` adds OAuth clients, connections and tokens for the Claude connector, and `decisions.via`. `005_health.sql` adds `app_status` (publisher heartbeat, sent alerts). `004_publishing.sql` lets a publish job be claimed before Postiz answers, remembers the version it sent, and adds `cancelled` and the live post's link.
 
 ## Develop
 
