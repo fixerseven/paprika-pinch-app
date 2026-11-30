@@ -5,6 +5,11 @@ import { getPost } from "@/lib/queries";
 import { requireApprover } from "@/lib/session";
 import { FLAG_TONE, PLATFORM_SHORT, STATE_LABEL, formatDay, formatWhen } from "@/lib/labels";
 import Icon from "../../ui/Icon";
+import PublishButton from "../../ui/PublishButton";
+import { loadBrandConfig } from "@/lib/brands";
+import { hasConfirm, publishesViaPinch } from "@/lib/publish";
+import { hasYes } from "@/lib/review";
+import { todayIn } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +19,15 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
   const data = getPost(getDb(), Number(id));
   if (!data) notFound();
   const { post, version, media, versions, channels, decisions, jobs } = data;
+  const db = getDb();
+  const viaPinch = publishesViaPinch(loadBrandConfig().find((b) => b.slug === post.brand_slug));
+  const yes = hasYes(db, post.id, post.current_version_id);
+  const confirmed = hasConfirm(db, post.id);
+  const isToday = todayIn(post.timezone) === post.local_date;
+  const pinchJobs = jobs.filter((j: any) => j.source === "pinch" && j.status !== "cancelled");
+  const canConfirm = viaPinch && post.state === "approved" && yes && !confirmed && isToday;
+  const canStop = viaPinch && ["approved", "scheduled", "failed"].includes(post.state) && confirmed && !pinchJobs.some((j: any) => j.status === "published");
+  const canRetry = viaPinch && post.state === "failed";
   const d = formatDay(post.local_date);
 
   const parts = ["feed", "story", "reel"] as const;
@@ -84,6 +98,23 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
         </section>
       )}
 
+      {viaPinch && (canConfirm || canStop || canRetry || (post.state === "approved" && yes && !isToday)) && (
+        <section className="part">
+          <h2>Going out</h2>
+          {post.state === "approved" && yes && !confirmed && !isToday && (
+            <p className="muted small">Approved. You&apos;ll confirm it on the day, {d.weekday} {d.day} {d.month}.</p>
+          )}
+          {canConfirm && <PublishButton postId={post.id} versionId={post.current_version_id} action="confirm" label={`Confirm for ${post.local_time} today`} />}
+          {confirmed && post.state === "approved" && <p className="muted small">Confirmed. Pinch is sending it to Postiz.</p>}
+          {canRetry && <PublishButton postId={post.id} action="retry" label="Try again" />}
+          {canStop && (
+            <div style={{ marginTop: 8 }}>
+              <PublishButton postId={post.id} action="stop" label="Stop, don't post" kind="sec" />
+            </div>
+          )}
+        </section>
+      )}
+
       {jobs.length > 0 && (
         <section className="part">
           <h2>In Postiz</h2>
@@ -92,11 +123,18 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
               <li key={j.id}>
                 {j.part}: {j.status}
                 {j.publish_at && <> for {formatWhen(j.publish_at)}</>}
-                <span className="muted small"> · {j.postiz_post_id}</span>
+                {j.release_url && (
+                  <>
+                    {" "}
+                    · <a href={j.release_url} target="_blank" rel="noreferrer">see it</a>
+                  </>
+                )}
+                {j.error && <span className="muted small"> · {j.error}</span>}
+                {j.postiz_post_id && <span className="muted small"> · {j.postiz_post_id}</span>}
               </li>
             ))}
           </ul>
-          <p className="muted small">Recorded by the old pipeline. Pinch doesn't change Postiz yet.</p>
+          {!viaPinch && <p className="muted small">Recorded by the old pipeline. This page doesn&apos;t post through Pinch yet.</p>}
         </section>
       )}
 

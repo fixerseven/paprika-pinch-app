@@ -22,6 +22,13 @@ export interface BrandConfig {
   rootEnv: string;
   queue: { csv: string; postizState: string };
   channels: ChannelConfig[];
+  /**
+   * Who sends this page's posts to Postiz. "legacy" (the default): the old
+   * scripts and `andar yes`; Pinch only reads. "pinch": Pinch sends a post
+   * once Nath has approved it and confirmed it on the day. Switch a page only
+   * when Nath says so, and turn its old scripts off at the same time.
+   */
+  publishing?: "legacy" | "pinch";
   /** Short reminders shown before reviewing this page's posts. */
   rules?: string[];
 }
