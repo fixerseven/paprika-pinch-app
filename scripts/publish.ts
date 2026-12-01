@@ -52,6 +52,10 @@ async function check(): Promise<boolean> {
         console.log(`  ${c.key}: off in config`);
         continue;
       }
+      if (!c.postizIntegrationId && !publishesViaPinch(b)) {
+        console.log(`  ${c.key}: no Postiz id yet (fine while this page is on the old pipeline)`);
+        continue;
+      }
       const problem = integrationProblem(
         { key: c.key, platform: c.platform, name: c.name, integrationId: c.postizIntegrationId },
         b.slug,

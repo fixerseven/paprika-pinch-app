@@ -54,6 +54,25 @@ describe("maker API", () => {
     expect(() => newPost({ brand: "nest", externalId: "A40" })).toThrow(/Nest Workspaces post id/);
   });
 
+  it("takes Paprika posts from Paprika's own folder, kept apart from Andar and Nest", () => {
+    const r = newPost({
+      brand: "paprika",
+      externalId: "PK01",
+      date: "2026-12-02",
+      title: "The Edit 01",
+      media: [{ part: "feed", path: "Social/PK01/01.png" }],
+    });
+    expect(r).toMatchObject({ created: true, state: "review", version: 1 });
+    const chans = db
+      .prepare("SELECT c.key FROM post_channels pc JOIN channels c ON c.id = pc.channel_id WHERE pc.post_id = ?")
+      .all(r.id)
+      .map((x: any) => x.key);
+    expect(chans.sort()).toEqual(["paprika-facebook", "paprika-instagram", "paprika-linkedin"]);
+    expect(() => newPost({ brand: "nest", externalId: "PK02" })).toThrow(/Nest Workspaces post id/);
+    expect(() => newPost({ brand: "paprika", externalId: "B13" })).toThrow(/Paprika post id/);
+    expect(() => newPost({ brand: "paprika", externalId: "PK02", media: [{ part: "feed", path: "Posts/Test/feed/a2-21 - feed.png" }] })).toThrow(/not found/);
+  });
+
   it("a revision adds a version and needs a fresh yes", () => {
     const r = newPost();
     const v1 = db.prepare("SELECT current_version_id AS v FROM posts WHERE id = ?").get(r.id) as any;
