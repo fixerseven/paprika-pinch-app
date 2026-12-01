@@ -23,6 +23,8 @@ export async function selfTest(
     if (opts.only?.length && !opts.only.includes(b.slug)) continue;
     for (const c of b.channels) {
       if (c.active === false) continue;
+      // A page still on the old pipeline may not have its Postiz ids yet.
+      if (!c.postizIntegrationId && b.publishing !== "pinch") continue;
       const target = { key: c.key, platform: c.platform, name: c.name, integrationId: c.postizIntegrationId };
       const problem = integrationProblem(target, b.slug, brands, live);
       if (problem) {

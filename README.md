@@ -29,6 +29,8 @@ docker compose exec pinch npm run import
 tailscale serve --bg --https=8445 http://127.0.0.1:3100
 ```
 
+**Paprika** is the third page. It has no old queue: its posts come in only through the maker API or the Claude connector, with files under `Social/` in the `00 Paprika 2.0` Dropbox folder (`PINCH_PAPRIKA_ROOT`) and ids `PK01`, `PK02`… It goes to Instagram, Facebook and LinkedIn; their Postiz ids get filled in before Paprika switches to publishing through Pinch.
+
 Run the import again whenever the queues change; it's safe to repeat. A cron every 15 minutes is fine. Posts a maker has sent through the maker API belong to Pinch from then on; the importer skips them.
 
 ## What the importer reads
