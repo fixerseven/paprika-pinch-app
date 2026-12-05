@@ -31,14 +31,15 @@ export function recordRun(db: DB, outcome: { ok: boolean; error?: string }, now 
 }
 
 export interface HealthIssue {
-  code: "publisher-silent" | "publisher-error" | "post-failed" | "post-stuck" | "post-missed";
+  code: "publisher-silent" | "publisher-error" | "post-failed" | "post-stuck" | "post-missed" | "channel-broken";
   text: string;
   postId?: number;
+  channelKey?: string;
 }
 
 /** The publisher should run every minute; after this long without a run, say so. */
 const SILENT_MS = 5 * 60_000;
-/** A confirmed post should reach Postiz on the next run; after this long, say so. */
+/** A confirmed post should reach Postiz on the next run (or, on Pinch's own engine, go out at its slot); after this long, say so. */
 const STUCK_MS = 10 * 60_000;
 
 export function publishHealth(db: DB, brands: BrandConfig[], now = new Date()): HealthIssue[] {
@@ -69,16 +70,40 @@ export function publishHealth(db: DB, brands: BrandConfig[], now = new Date()): 
     .all(...pinch, since) as any[])
     issues.push({ code: "post-failed", postId: r.id, text: `${r.external_id} didn't go out: ${r.state_reason ?? "see the post"}` });
 
-  // Confirmed a while ago but still not in Postiz.
+  // Confirmed a while ago but still not out (Postiz: should arrive on the next run; Pinch's own engine: by its slot).
   for (const r of db
     .prepare(
-      `SELECT p.id, p.external_id, MAX(d.created_at) AS at FROM posts p JOIN brands b ON b.id = p.brand_id
+      `SELECT p.id, p.external_id, p.scheduled_at, MAX(d.created_at) AS at,
+              SUM(CASE WHEN c.provider = 'postiz' THEN 1 ELSE 0 END) AS viaPostiz
+       FROM posts p JOIN brands b ON b.id = p.brand_id
        JOIN decisions d ON d.post_id = p.id AND d.version_id = p.current_version_id AND d.action = 'confirm' AND d.undone_at IS NULL
+       JOIN post_channels pc ON pc.post_id = p.id JOIN channels c ON c.id = pc.channel_id AND c.active = 1
        WHERE ${inPinch} AND p.state = 'approved' GROUP BY p.id`,
     )
-    .all(...pinch) as any[])
-    if (now.getTime() - Date.parse(r.at) > STUCK_MS && hasConfirm(db, r.id))
-      issues.push({ code: "post-stuck", postId: r.id, text: `${r.external_id} was confirmed but hasn't reached Postiz yet` });
+    .all(...pinch) as any[]) {
+    const due = r.viaPostiz ? Date.parse(r.at) : Math.max(Date.parse(r.at), Date.parse(r.scheduled_at));
+    if (now.getTime() - due > STUCK_MS && hasConfirm(db, r.id))
+      issues.push({
+        code: "post-stuck",
+        postId: r.id,
+        text: r.viaPostiz ? `${r.external_id} was confirmed but hasn't reached Postiz yet` : `${r.external_id} was confirmed but hasn't gone out yet`,
+      });
+  }
+  // Channels on Pinch's own engine that can't post (not connected, login gone, wrong page, quota used up) with posts coming.
+  for (const c of db
+    .prepare(
+      `SELECT c.key, b.name AS brand, c.platform, k.channel_id AS connected, k.problem FROM channels c JOIN brands b ON b.id = c.brand_id
+       LEFT JOIN channel_credentials k ON k.channel_id = c.id
+       WHERE ${inPinch} AND c.active = 1 AND c.provider = 'meta' AND (k.channel_id IS NULL OR k.problem IS NOT NULL)
+         AND EXISTS (SELECT 1 FROM post_channels pc JOIN posts p ON p.id = pc.post_id
+                     WHERE pc.channel_id = c.id AND p.scheduled_at >= ? AND p.state IN ('review','approved','scheduled','failed'))`,
+    )
+    .all(...pinch, now.toISOString()) as any[])
+    issues.push({
+      code: "channel-broken",
+      channelKey: c.key,
+      text: `${c.brand} can't post to ${c.platform === "instagram" ? "Instagram" : "Facebook"}: ${c.connected ? c.problem : "not connected to Pinch"}`,
+    });
   // Approved, never confirmed, and its time has passed today.
   for (const p of awaitingConfirm(db, brands, now)) {
     const r = db.prepare("SELECT external_id, scheduled_at FROM posts WHERE id = ?").get(p.id) as any;

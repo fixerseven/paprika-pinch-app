@@ -9,6 +9,14 @@ export interface ChannelConfig {
   postizIntegrationId: string | null;
   active?: boolean;
   notes?: string;
+  /**
+   * Which engine posts for this channel: "postiz" (default) or "meta" (Pinch's
+   * own engine, after the page is connected on the Channels screen). "zernio"
+   * is reserved for later.
+   */
+  provider?: "postiz" | "meta" | "zernio";
+  /** Optional: the Facebook Page id or Instagram user id this channel must connect to. */
+  metaId?: string;
 }
 
 export interface BrandConfig {
@@ -60,10 +68,11 @@ export function syncBrands(db: DB, brands: BrandConfig[]): Map<string, number> {
     RETURNING id`);
   const findChannel = db.prepare("SELECT id, brand_id FROM channels WHERE key = ?");
   const upsertChannel = db.prepare(`
-    INSERT INTO channels (brand_id, key, platform, name, postiz_integration_id, active, notes)
-    VALUES (@brandId, @key, @platform, @name, @postizIntegrationId, @active, @notes)
+    INSERT INTO channels (brand_id, key, platform, name, postiz_integration_id, active, notes, provider)
+    VALUES (@brandId, @key, @platform, @name, @postizIntegrationId, @active, @notes, @provider)
     ON CONFLICT (key) DO UPDATE SET platform = excluded.platform, name = excluded.name,
-      postiz_integration_id = excluded.postiz_integration_id, active = excluded.active, notes = excluded.notes`);
+      postiz_integration_id = excluded.postiz_integration_id, active = excluded.active, notes = excluded.notes,
+      provider = excluded.provider`);
 
   db.transaction(() => {
     for (const b of brands) {
@@ -86,6 +95,7 @@ export function syncBrands(db: DB, brands: BrandConfig[]): Map<string, number> {
           postizIntegrationId: c.postizIntegrationId ?? null,
           active: c.active === false ? 0 : 1,
           notes: c.notes ?? null,
+          provider: c.provider ?? "postiz",
         });
       }
     }

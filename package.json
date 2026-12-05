@@ -11,7 +11,8 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "import": "tsx scripts/import.ts",
     "connections": "tsx scripts/connections.ts",
-    "publish": "tsx scripts/publish.ts"
+    "publish": "tsx scripts/publish.ts",
+    "meta": "tsx scripts/meta.ts"
   },
   "engines": {
     "node": ">=20"
@@ -22,6 +23,7 @@
     "next": "^16.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "sharp": "^0.35.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {

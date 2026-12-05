@@ -126,9 +126,9 @@ export function importBrand(
       "INSERT INTO decisions (post_id, version_id, action, comment, actor) VALUES (?, ?, 'import', ?, 'import')",
     ),
     upsertJob: db.prepare(`
-      INSERT INTO publish_jobs (post_id, part, postiz_post_id, status, publish_at, source)
+      INSERT INTO publish_jobs (post_id, part, remote_post_id, status, publish_at, source)
       VALUES (@postId, @part, @postizPostId, @status, @publishAt, 'legacy-import')
-      ON CONFLICT (postiz_post_id) DO UPDATE SET status = excluded.status, publish_at = excluded.publish_at,
+      ON CONFLICT (remote_post_id) DO UPDATE SET status = excluded.status, publish_at = excluded.publish_at,
         updated_at = @now
       WHERE publish_jobs.source = 'legacy-import' AND publish_jobs.post_id = excluded.post_id`),
   };

@@ -177,7 +177,7 @@ export function getPost(db: DB, id: number) {
     .all(id) as any[];
   const channels = db
     .prepare(
-      `SELECT c.key, c.platform, c.name, pc.part FROM post_channels pc JOIN channels c ON c.id = pc.channel_id
+      `SELECT c.key, c.platform, c.name, c.provider, pc.part FROM post_channels pc JOIN channels c ON c.id = pc.channel_id
        WHERE pc.post_id = ? ORDER BY c.platform, pc.part`,
     )
     .all(id) as any[];
@@ -185,7 +185,7 @@ export function getPost(db: DB, id: number) {
     .prepare("SELECT * FROM decisions WHERE post_id = ? ORDER BY created_at DESC, id DESC")
     .all(id) as any[];
   const jobs = db
-    .prepare("SELECT * FROM publish_jobs WHERE post_id = ? ORDER BY part, id")
+    .prepare("SELECT j.*, c.platform FROM publish_jobs j LEFT JOIN channels c ON c.id = j.channel_id WHERE j.post_id = ? ORDER BY j.part, j.id")
     .all(id) as any[];
   return { post: { ...post, flags: JSON.parse(post.flags) as Flag[] }, version, media, versions, channels, decisions, jobs };
 }
@@ -194,7 +194,9 @@ export interface ChannelIssue {
   brandSlug: string;
   brandName: string;
   platform: string;
-  reason: "off" | "expired";
+  reason: "off" | "expired" | "problem";
+  detail?: string | null;
+  provider?: string;
   posts: number;
 }
 
@@ -205,13 +207,18 @@ export interface ChannelIssue {
 export function channelIssues(db: DB, now = new Date()): ChannelIssue[] {
   return db
     .prepare(
-      `SELECT b.slug AS brandSlug, b.name AS brandName, c.platform,
-              CASE WHEN c.active = 0 THEN 'off' ELSE 'expired' END AS reason,
+      `SELECT b.slug AS brandSlug, b.name AS brandName, c.platform, c.provider,
+              CASE WHEN c.active = 0 THEN 'off'
+                   WHEN c.token_expires_at IS NOT NULL AND c.token_expires_at < @now THEN 'expired'
+                   ELSE 'problem' END AS reason,
+              CASE WHEN c.provider = 'meta' AND k.channel_id IS NULL THEN 'Not connected to Pinch' ELSE k.problem END AS detail,
               COUNT(DISTINCT p.id) AS posts
        FROM channels c JOIN brands b ON b.id = c.brand_id
        JOIN post_channels pc ON pc.channel_id = c.id
        JOIN posts p ON p.id = pc.post_id
-       WHERE (c.active = 0 OR (c.token_expires_at IS NOT NULL AND c.token_expires_at < @now))
+       LEFT JOIN channel_credentials k ON k.channel_id = c.id
+       WHERE (c.active = 0 OR (c.token_expires_at IS NOT NULL AND c.token_expires_at < @now)
+              OR (c.provider = 'meta' AND (k.channel_id IS NULL OR k.problem IS NOT NULL)))
          AND p.scheduled_at >= @now AND p.state NOT IN ('rejected', 'published', 'failed')
        GROUP BY c.id ORDER BY b.id, c.platform`,
     )
