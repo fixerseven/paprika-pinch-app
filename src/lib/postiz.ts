@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { ProviderRefused } from "./providers/types";
 
 /**
  * A small client for Postiz's public API (the same calls the `postiz` CLI makes).
@@ -50,14 +51,7 @@ export interface PostizApi {
 }
 
 /** Postiz answered, and said no. Safe to treat as "nothing was created". */
-export class PostizRefused extends Error {
-  constructor(
-    message: string,
-    public status: number,
-  ) {
-    super(message);
-  }
-}
+export class PostizRefused extends ProviderRefused {}
 
 const TYPES: Record<string, string> = {
   ".png": "image/png",
