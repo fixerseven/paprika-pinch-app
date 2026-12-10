@@ -34,7 +34,7 @@ Cloudflare Pages, since hellopaprika.com's DNS is already on Cloudflare and `_he
 
 - Build command: `cd website && node build.mjs`. Output directory: `website/dist`. Set `SITE_URL` to the chosen domain.
 - Domain: not decided. `pinchhq.com` was free at Namecheap on 5 Dec 2026 (most `pinch` names are taken). Until a domain is picked, `SITE_URL` defaults to it.
-- The app stays at `pinch.hellopaprika.com` on the Mac mini.
+- `APP_URL` stays unset until Pinch opens to clients: the site then hides Sign in and shows the MCP URL as `https://<your workspace>/mcp`. Never set it to Nath's private workspace (pinch.hellopaprika.com).
 
 ## Placeholders to settle before going live
 

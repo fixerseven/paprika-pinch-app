@@ -9,7 +9,7 @@ Pinch is the approval desk for social posts. Makers (people or AI) send drafts i
 
 ## Connect
 
-- MCP server: `{{MCP_URL}}` (each workspace has its own `https://<workspace>/mcp`; ask the person for theirs).
+- MCP server: `{{MCP_URL}}`. Each workspace has its own URL of the form `https://<workspace>/mcp`; ask the person for theirs.
 - Transport: streamable HTTP.
 - Auth: OAuth 2.1 with PKCE and dynamic client registration. Discovery at `/.well-known/oauth-authorization-server` and `/.well-known/oauth-protected-resource` on the same host. The person approves the connection in Pinch.
 - In Claude: Customize, Connectors, Add, Add custom connector, paste the URL. In ChatGPT: Plugins, plus button, Add custom MCP server, OAuth.

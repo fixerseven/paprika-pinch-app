@@ -23,7 +23,7 @@ const html = (c) => `
     <div>
       <h1>Connect your AI to Pinch<span class="grain" aria-hidden="true"></span></h1>
       <p class="lede">Pinch is a remote MCP server. Add one URL to Claude or ChatGPT and your AI can plan, draft and send posts for review. A person still says yes to every post.</p>
-      <div class="urlbox"><code id="mcp">{{MCP_URL}}</code><button class="btn btn-pri btn-sm" type="button" data-copy="#mcp">Copy URL</button></div>
+      <div class="urlbox"><code id="mcp">{{MCP_URL}}</code>${c.site.appUrl ? `<button class="btn btn-pri btn-sm" type="button" data-copy="#mcp">Copy URL</button>` : ""}</div>
       <p class="muted small" style="margin-top:12px">Each workspace has its own URL in this form: <code>https://&lt;your workspace&gt;/mcp</code>. We send yours when we set up your workspace.</p>
     </div>
   </div>

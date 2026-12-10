@@ -13,11 +13,10 @@ const out = join(root, "dist");
 const src = join(root, "src");
 
 const ctx = { site, mcpUrl: mcpUrl(), earlyAccess: earlyAccess(), year: new Date().getFullYear() };
-const fill = (s) =>
+const fill = (s, html = false) =>
   s
     .replaceAll("{{SITE_URL}}", site.url)
-    .replaceAll("{{APP_URL}}", site.appUrl)
-    .replaceAll("{{MCP_URL}}", ctx.mcpUrl)
+    .replaceAll("{{MCP_URL}}", html ? esc(ctx.mcpUrl) : ctx.mcpUrl)
     .replaceAll("{{CONTACT_EMAIL}}", site.contactEmail);
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const write = (rel, body) => {
@@ -101,8 +100,7 @@ function layout(p, body) {
 ${NAV.map((n) => `      <li><a href="${n.href}"${current(n.href)}>${n.label}</a></li>`).join("\n")}
     </ul>
     <div class="end">
-      <a class="signin" href="${site.appUrl}/login">Sign in</a>
-      <a class="btn btn-pri btn-sm" href="${ctx.earlyAccess}">Get early access</a>
+${site.appUrl ? `      <a class="signin" href="${site.appUrl}/login">Sign in</a>\n` : ""}      <a class="btn btn-pri btn-sm" href="${ctx.earlyAccess}">Get early access</a>
       <button class="menu-btn" type="button" aria-controls="menu" aria-expanded="false" aria-label="Open menu">
         <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       </button>
@@ -120,7 +118,7 @@ ${body}
     </div>
     <div>
       <h4>Product</h4>
-      <ul><li><a href="/#how">How it works</a></li><li><a href="/pricing">Pricing</a></li><li><a href="${site.appUrl}/login">Sign in</a></li></ul>
+      <ul><li><a href="/#how">How it works</a></li><li><a href="/pricing">Pricing</a></li>${site.appUrl ? `<li><a href="${site.appUrl}/login">Sign in</a></li>` : ""}</ul>
     </div>
     <div>
       <h4>For AI agents</h4>
@@ -154,7 +152,7 @@ ${body}
 
 const twins = [];
 for (const p of pages) {
-  write(htmlFile(p), layout(p, fill(p.html(ctx))));
+  write(htmlFile(p), layout(p, fill(p.html(ctx), true)));
   const md = fill(p.md(ctx)).trim() + "\n";
   write(mdPath(p).slice(1), md);
   twins.push({ p, md });

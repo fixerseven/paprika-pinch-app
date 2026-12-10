@@ -136,7 +136,7 @@ const html = (c) => `
       <div class="pg" aria-hidden="true"><div class="mono" style="background:#9a6a12">PH</div><div><b>Pamana Home</b><span>3 posts to review</span></div><span class="s">Next: Wed 12:00</span></div>
       <div class="pg" aria-hidden="true"><div class="mono" style="background:#17657a">DS</div><div><b>Daloy Swim</b><span>Nothing waiting</span></div><span class="s">Next: Thu 17:00</span></div>
       <div class="pg" aria-hidden="true"><div class="mono" style="background:#2c6e4f">HW</div><div><b>Hilom Wellness</b><span>2 sent back</span></div><span class="s">With Ana</span></div>
-      <div class="pg" aria-hidden="true"><div class="mono" style="background:#b5532a">NW</div><div><b>Nest Workspaces</b><span>7 posts to review</span></div><span class="s">Next: Fri 08:00</span></div>
+      <div class="pg" aria-hidden="true"><div class="mono" style="background:#b5532a">TL</div><div><b>Tala Studio</b><span>7 posts to review</span></div><span class="s">Next: Fri 08:00</span></div>
     </div>
     <div class="head">
       <h2>Three pages or thirty, never mixed up</h2>
