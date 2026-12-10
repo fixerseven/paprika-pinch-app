@@ -3,7 +3,9 @@
 <!--
   Pinch's publisher, every minute, on the Mac mini only.
   Sends confirmed posts to Postiz and keeps their status up to date.
-  Install:
+  Runs the precompiled dist/publish.mjs (made by `npm run build`): one node
+  process, about 50 ms, instead of npm + tsx (about 450 ms) every minute.
+  Install (after `npm run build`):
     sed "s#__HOME__#$HOME#g" deploy/launchd/com.paprika.pinch-publish.plist > ~/Library/LaunchAgents/com.paprika.pinch-publish.plist
     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.paprika.pinch-publish.plist
 -->
@@ -17,7 +19,7 @@
   <array>
     <string>/bin/zsh</string>
     <string>-lc</string>
-    <string>npm run --silent publish</string>
+    <string>exec node dist/publish.mjs</string>
   </array>
   <key>StartInterval</key>
   <integer>60</integer>

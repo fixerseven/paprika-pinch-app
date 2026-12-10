@@ -23,11 +23,14 @@ export function getStatus(db: DB, key: string): { value: string; updatedAt: stri
 
 /** Record the outcome of one publisher run. */
 export function recordRun(db: DB, outcome: { ok: boolean; error?: string }, now = new Date()) {
-  setStatus(db, "publisher.last_run", now.toISOString(), now);
-  if (outcome.ok) {
-    setStatus(db, "publisher.last_ok", now.toISOString(), now);
-    db.prepare("DELETE FROM app_status WHERE key = 'publisher.last_error'").run();
-  } else setStatus(db, "publisher.last_error", outcome.error ?? "unknown error", now);
+  // One commit a minute, not three.
+  db.transaction(() => {
+    setStatus(db, "publisher.last_run", now.toISOString(), now);
+    if (outcome.ok) {
+      setStatus(db, "publisher.last_ok", now.toISOString(), now);
+      db.prepare("DELETE FROM app_status WHERE key = 'publisher.last_error'").run();
+    } else setStatus(db, "publisher.last_error", outcome.error ?? "unknown error", now);
+  })();
 }
 
 export interface HealthIssue {

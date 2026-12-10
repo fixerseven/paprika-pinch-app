@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Pinch's importer, every 15 minutes, on the Mac mini only. Reads the old
+  queues (read-only) from the folders in PINCH_ANDAR_ROOT / PINCH_NEST_ROOT
+  (.env or the login shell). Runs the precompiled dist/import.mjs (made by
+  `npm run build`).
+  Install (after `npm run build`):
+    sed "s#__HOME__#$HOME#g" deploy/launchd/com.paprika.pinch-import.plist > ~/Library/LaunchAgents/com.paprika.pinch-import.plist
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.paprika.pinch-import.plist
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.paprika.pinch-import</string>
+  <key>WorkingDirectory</key>
+  <string>__HOME__/pinch</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>exec node dist/import.mjs</string>
+  </array>
+  <key>StartInterval</key>
+  <integer>900</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>__HOME__/pinch/data/import.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/pinch/data/import.log</string>
+</dict>
+</plist>

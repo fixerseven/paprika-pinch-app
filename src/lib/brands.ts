@@ -90,21 +90,30 @@ export function syncBrands(db: DB, brands: BrandConfig[]): Map<string, number> {
     ON CONFLICT (slug) DO UPDATE SET name = excluded.name, colour = excluded.colour,
       timezone = excluded.timezone, slots = excluded.slots, approvers = excluded.approvers,
       post_id_pattern = excluded.post_id_pattern
+    WHERE brands.name IS NOT excluded.name OR brands.colour IS NOT excluded.colour
+      OR brands.timezone IS NOT excluded.timezone OR brands.slots IS NOT excluded.slots
+      OR brands.approvers IS NOT excluded.approvers OR brands.post_id_pattern IS NOT excluded.post_id_pattern
     RETURNING id`);
+  const brandId = db.prepare("SELECT id FROM brands WHERE slug = ?");
   const findChannel = db.prepare("SELECT id, brand_id FROM channels WHERE key = ?");
   const upsertChannel = db.prepare(`
     INSERT INTO channels (brand_id, key, platform, name, postiz_integration_id, active, notes)
     VALUES (@brandId, @key, @platform, @name, @postizIntegrationId, @active, @notes)
     ON CONFLICT (key) DO UPDATE SET platform = excluded.platform, name = excluded.name,
-      postiz_integration_id = excluded.postiz_integration_id, active = excluded.active, notes = excluded.notes`);
+      postiz_integration_id = excluded.postiz_integration_id, active = excluded.active, notes = excluded.notes
+    WHERE channels.brand_id = excluded.brand_id AND (channels.platform IS NOT excluded.platform
+      OR channels.name IS NOT excluded.name OR channels.postiz_integration_id IS NOT excluded.postiz_integration_id
+      OR channels.active IS NOT excluded.active OR channels.notes IS NOT excluded.notes)`);
 
   db.transaction(() => {
     for (const b of brands) {
-      const { id } = upsertBrand.get({
+      // The upsert skips unchanged rows (no write every minute), and then RETURNING gives nothing.
+      const row = (upsertBrand.get({
         ...b,
         slots: JSON.stringify(b.slots),
         approvers: JSON.stringify(b.approvers),
-      }) as { id: number };
+      }) ?? brandId.get(b.slug)) as { id: number };
+      const id = row.id;
       ids.set(b.slug, id);
       for (const c of b.channels) {
         const existing = findChannel.get(c.key) as { brand_id: number } | undefined;
