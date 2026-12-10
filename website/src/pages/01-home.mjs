@@ -46,7 +46,7 @@ const html = (c) => `
           <div class="bar">✕<div class="progress"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i></div>···</div>
           <div class="post-head">
             <div class="mono" style="background:#5b4636">KC</div>
-            <div><b>Kape Club</b><span>Today, 09:00 · Instagram, Facebook</span></div>
+            <div><b>Kape Club</b><span>Today, 09:00 · IG, FB</span></div>
             <span class="of">4 of 7</span>
           </div>
           <div class="post-img"><div class="word">Oat latte<small>back from Monday</small></div><div class="cup"></div></div>
@@ -87,7 +87,7 @@ const html = (c) => `
         <p>On the morning a post goes out, one more tap. Then Pinch publishes it to every channel and tells you when it's live.</p>
         <div class="frag" aria-hidden="true">
           <div class="row"><span class="t">09:00</span><span class="x">Kape Club</span><span class="s due">Confirm</span></div>
-          <div class="row"><span class="t">12:00</span><span class="x">Pamana Home</span><span class="s ok">Posted</span></div>
+          <div class="row"><span class="t">12:00</span><span class="x">Pamana Home</span><span class="s">Posted</span></div>
         </div>
       </li>
     </ol>
