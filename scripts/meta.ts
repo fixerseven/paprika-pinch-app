@@ -9,25 +9,16 @@
  *
  * The usual way is the browser: open Pinch → Channels → "Connect Facebook and Instagram".
  */
-import fs from "node:fs";
-import path from "node:path";
 import readline from "node:readline";
-import { openDb } from "../src/lib/db";
+import { loadScriptEnv } from "./env";
+import { dbPath, openDb } from "../src/lib/db";
 import { loadBrandConfig, syncBrands } from "../src/lib/brands";
 import { graphFromEnv } from "../src/lib/meta/graph";
 import { connectFromUserToken } from "../src/lib/meta/connect";
 import { disconnect } from "../src/lib/meta/credentials";
 import { checkMetaChannels, providersFromEnv } from "../src/lib/engine";
 
-function loadEnv(file: string) {
-  if (!fs.existsSync(file)) return;
-  for (const line of fs.readFileSync(file, "utf8").split("\n")) {
-    const m = /^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line);
-    if (!m || !m[2] || process.env[m[1]]) continue;
-    process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, "$2");
-  }
-}
-loadEnv(path.join(process.cwd(), ".env"));
+loadScriptEnv();
 
 async function ask(q: string): Promise<string> {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
@@ -37,7 +28,7 @@ async function ask(q: string): Promise<string> {
 async function main(): Promise<number> {
   const [cmd, arg] = process.argv.slice(2);
   const brands = loadBrandConfig();
-  const db = openDb(process.env.PINCH_DB_PATH || "./data/pinch.db");
+  const db = openDb(dbPath());
   try {
     syncBrands(db, brands);
     if (cmd === "connect") {

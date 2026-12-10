@@ -296,3 +296,92 @@ describe("safety checks", () => {
     expect((db.prepare("SELECT state_reason AS r FROM posts WHERE id = ?").get(id) as any).r).toMatch(/interrupted; check Postiz/);
   });
 });
+
+describe("gate holes closed", () => {
+  it("a confirm from an earlier day never sends a late post", async () => {
+    const { id } = newPost();
+    approve(id);
+    confirm(id);
+    api.failNext = new PostizRefused("Postiz said 400: bad", 400);
+    await run();
+    expect(api.created).toHaveLength(2);
+    // Two days later Nath presses Try again: the old confirm must not send it.
+    const twoDaysOn = new Date(NOW.getTime() + 2 * 86400_000);
+    retryPost(db, id, { actor: "nath", brands, now: twoDaysOn });
+    const s = await run(twoDaysOn);
+    expect(api.created).toHaveLength(2);
+    expect(stateOf(id)).toBe("failed");
+    expect(s.failed.join()).toMatch(/day passed/);
+  });
+
+  it("a Stop pressed while files upload still wins", async () => {
+    const { id } = newPost();
+    approve(id);
+    confirm(id);
+    const upload = api.upload.bind(api);
+    api.upload = async (file: string) => {
+      if (api.uploads.length === 0) stopPost(db, id, { actor: "nath", now: NOW });
+      return upload(file);
+    };
+    await run();
+    expect(api.created).toHaveLength(0);
+    expect(stateOf(id)).toBe("held");
+  });
+
+  it("undo never reverses a Stop", () => {
+    const { id } = newPost();
+    approve(id);
+    confirm(id);
+    stopPost(db, id, { actor: "nath", now: later(1) });
+    expect(() => decide(db, id, "undo", { actor: "nath", now: later(1) })).toThrow(/Nothing to undo/);
+    expect(stateOf(id)).toBe("held");
+  });
+
+  it("a Postiz read failure doesn't stop a Stop from reaching Postiz", async () => {
+    const { id } = newPost();
+    approve(id);
+    confirm(id);
+    await run();
+    stopPost(db, id, { actor: "nath", now: later(2) });
+    api.listPosts = async () => {
+      throw new Error("Postiz is down");
+    };
+    const s = await run(later(3));
+    expect(api.deleted).toEqual(["pz1", "pz2", "pz3"]);
+    expect(s.failed.join()).toMatch(/Couldn't read back/);
+  });
+
+  it("an empty list from Postiz doesn't mark every job failed", async () => {
+    const { id } = newPost();
+    approve(id);
+    confirm(id);
+    await run();
+    api.listPosts = async () => [];
+    await run(later(3));
+    expect(stateOf(id)).toBe("scheduled");
+  });
+});
+
+describe("stop that comes too late", () => {
+  it("a post that went live despite a Stop shows Posted, not On hold", async () => {
+    const { id } = newPost();
+    approve(id);
+    confirm(id);
+    await run();
+    stopPost(db, id, { actor: "nath", now: later(2) });
+    for (const k of api.states.keys()) api.states.set(k, "PUBLISHED");
+    api.deletePost = async () => {
+      throw new Error("Postiz is down");
+    };
+    await run(later(3));
+    expect(stateOf(id)).toBe("published");
+  });
+
+  it("undoing a send-back never brings back a confirm", () => {
+    const { id } = newPost();
+    approve(id);
+    confirm(id);
+    decide(db, id, "revise", { actor: "nath", comment: "fix it", now: later(1) });
+    expect(() => decide(db, id, "undo", { actor: "nath", now: later(1) })).toThrow(/approve and confirm it again/);
+  });
+});

@@ -619,3 +619,15 @@ describe("review fixes: never twice", () => {
     expect(graph.published.filter((p) => p.node.endsWith("/photos"))).toHaveLength(1);
   });
 });
+
+describe("review fixes: on its own day", () => {
+  it("a prepared job whose day has passed is dropped, not posted late", async () => {
+    const { id } = newPost({ media: [{ part: "feed", path: "Posts/Test/feed/a29 1 - feed.png" }] });
+    approve(id);
+    confirm(id);
+    await run(at(-10));
+    await run(at(60 * 24));
+    expect(graph.published).toHaveLength(0);
+    expect(jobs(id).every((j) => j.status === "cancelled")).toBe(true);
+  });
+});

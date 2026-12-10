@@ -13,10 +13,8 @@
  * Postiz settings: POSTIZ_API_URL and POSTIZ_API_KEY, from Pinch's .env or, like
  * the old scripts, from ~/.config/nest-postiz/env.
  */
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { openDb } from "../src/lib/db";
+import { loadScriptEnv } from "./env";
+import { dbPath, openDb } from "../src/lib/db";
 import { loadBrandConfig, syncBrands } from "../src/lib/brands";
 import { postizFromEnv } from "../src/lib/postiz";
 import { integrationProblem, publishesViaPinch, runPublisher } from "../src/lib/publish";
@@ -29,16 +27,7 @@ import { publishHealth, recordRun } from "../src/lib/health";
 import { sendAlerts, telegramFromEnv } from "../src/lib/alerts";
 import { selfTest } from "../src/lib/selftest";
 
-function loadEnv(file: string) {
-  if (!fs.existsSync(file)) return;
-  for (const line of fs.readFileSync(file, "utf8").split("\n")) {
-    const m = /^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line);
-    if (!m || !m[2] || process.env[m[1]]) continue;
-    process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, "$2");
-  }
-}
-loadEnv(path.join(process.cwd(), ".env"));
-loadEnv(path.join(os.homedir(), ".config", "nest-postiz", "env"));
+loadScriptEnv();
 
 const args = process.argv.slice(2);
 const brands = loadBrandConfig();
@@ -47,7 +36,7 @@ const api = postizFromEnv();
 const providerOf = (c: { provider?: string }) => c.provider ?? "postiz";
 
 async function check(): Promise<boolean> {
-  const db = openDb(process.env.PINCH_DB_PATH || "./data/pinch.db");
+  const db = openDb(dbPath());
   syncBrands(db, brands);
   const providers = providersFromEnv(db, brands);
   let ok = true;
@@ -121,7 +110,7 @@ async function check(): Promise<boolean> {
 
 async function main() {
   if (args[0] === "check") return (await check()) ? 0 : 1;
-  const db = openDb(process.env.PINCH_DB_PATH || "./data/pinch.db");
+  const db = openDb(dbPath());
   syncBrands(db, brands);
   const providers = providersFromEnv(db, brands);
   if (!providers.postiz && !providers.meta) {
