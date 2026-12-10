@@ -32,7 +32,7 @@ export class GraphError extends ProviderRefused {
     public subcode: number | null,
     transient: boolean,
   ) {
-    super(message, status, transient);
+    super(message, status, transient, code === 4 || code === 17 || code === 32 || code === 613);
   }
 }
 
@@ -79,6 +79,8 @@ export class HttpGraph implements Graph {
 
   private async send(url: string, init: RequestInit): Promise<any> {
     // Rate limits are answered as errors with a code; one short wait, then give up for this run.
+    // Only reads are retried here: a POST may have gone through (Meta can answer code 1/2 after
+    // publishing), so a write is never sent twice by this loop. The publisher resolves those instead.
     for (let attempt = 0; ; attempt++) {
       const res = await fetch(url, { ...init, signal: AbortSignal.timeout(this.opts.timeoutMs ?? 120_000) });
       const text = await res.text();
@@ -93,7 +95,7 @@ export class HttpGraph implements Graph {
       if (res.status >= 500 && !err) throw new Error(`Meta answered ${res.status} with no details`);
       const code = err?.code ?? null;
       const transient = !!err?.is_transient || code === 1 || code === 2 || code === 4 || code === 17 || code === 32 || code === 613;
-      if (transient && attempt === 0 && (code === 1 || code === 2)) {
+      if (transient && attempt === 0 && (code === 1 || code === 2) && (init.method ?? "GET") === "GET") {
         await sleep(3000);
         continue;
       }

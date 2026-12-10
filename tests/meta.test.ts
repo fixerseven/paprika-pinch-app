@@ -350,11 +350,14 @@ describe("never twice, never lost", () => {
     await run(at(-10));
     graph.publishTimesOutBeforePosting = true;
     await run(at(0));
+    // Within the grace period a FINISHED container may still be a lagging publish: not failed yet.
     await run(at(1));
+    expect(jobs(id).find((j) => j.key === "andar-instagram")).toMatchObject({ status: "sending", stage: "publishing" });
+    await run(at(16));
     expect(jobs(id).find((j) => j.key === "andar-instagram")).toMatchObject({ status: "failed" });
     expect(stateOf(id).state).toBe("failed");
-    retryPost(db, id, { actor: "nath", brands, now: at(2) });
-    await run(at(3));
+    retryPost(db, id, { actor: "nath", brands, now: at(17) });
+    await run(at(18));
     expect(graph.published.filter((p) => p.node.endsWith("media_publish"))).toHaveLength(1);
     expect(stateOf(id).state).toBe("published");
   });
@@ -589,5 +592,30 @@ describe("hiccups", () => {
     await run(at(-9));
     await run(at(0));
     expect(stateOf(id).state).toBe("published");
+  });
+});
+
+describe("review fixes: never twice", () => {
+  it("a 'try again' answer (code 2) from the publish call is resolved, never published blind again", async () => {
+    const { id } = newPost({ media: [{ part: "feed", path: "Posts/Test/feed/a29 1 - feed.png" }] });
+    approve(id);
+    confirm(id);
+    await run(at(-10));
+    graph.failOn.set(`${IG.andar}/media_publish`, new GraphError(explainGraphError({ code: 2 }), 500, 2, null, true));
+    await run(at(0));
+    expect(jobs(id).find((j) => j.key === "andar-instagram")).toMatchObject({ status: "sending", stage: "publishing" });
+    await run(at(1));
+    await run(at(2));
+    expect(graph.calls.filter((c) => c.method === "POST" && c.node.endsWith("media_publish"))).toHaveLength(1);
+  });
+
+  it("two publisher runs at once publish a post once", async () => {
+    const { id } = newPost({ media: [{ part: "feed", path: "Posts/Test/feed/a29 1 - feed.png" }] });
+    approve(id);
+    confirm(id);
+    await run(at(-10));
+    await Promise.all([run(at(0)), run(at(0))]);
+    expect(graph.published.filter((p) => p.node.endsWith("media_publish"))).toHaveLength(1);
+    expect(graph.published.filter((p) => p.node.endsWith("/photos"))).toHaveLength(1);
   });
 });

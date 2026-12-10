@@ -571,13 +571,14 @@ interface DirectRow {
   remote_ref: string | null;
   publish_at: string;
   created_at: string;
+  updated_at: string;
   provider: ProviderName;
 }
 
 async function driveDirect(db: DB, p: Providers, brands: BrandConfig[], now: Date, summary: PublishSummary) {
   const rows = db
     .prepare(
-      `SELECT id, post_id, version_id, channel_id, part, stage, remote_ref, publish_at, created_at, provider FROM publish_jobs
+      `SELECT id, post_id, version_id, channel_id, part, stage, remote_ref, publish_at, created_at, updated_at, provider FROM publish_jobs
        WHERE source = 'pinch' AND provider <> 'postiz' AND status = 'sending' ORDER BY publish_at, id`,
     )
     .all() as DirectRow[];
@@ -638,6 +639,11 @@ async function driveDirect(db: DB, p: Providers, brands: BrandConfig[], now: Dat
         if (res.state === "published") {
           upd(r.id, { status: "published", error: null, remote_post_id: res.remoteId ?? null, release_url: res.url ?? null });
           summary.sent.push(`POSTED ${label} (confirmed with the network after no answer)`);
+        } else if (res.state === "not-posted" && now.getTime() - Date.parse(r.updated_at) < UNANSWERED_GRACE_MS) {
+          // The network can lag behind a publish that did go through (an Instagram container still
+          // reads FINISHED for a while). Calling it "not posted" now could lead to a second post on
+          // "Try again", so wait out the grace period and ask again.
+          continue;
         } else if (res.state === "not-posted") {
           upd(r.id, { status: "failed", error: res.error.slice(0, 500) });
           summary.failed.push(`${label}: ${res.error}`);
@@ -676,14 +682,26 @@ async function driveDirect(db: DB, p: Providers, brands: BrandConfig[], now: Dat
         summary.failed.push(`${label}: ${problem}`);
         continue;
       }
-      upd(r.id, { stage: "publishing" }); // written down before the call that makes it public
+      // Written down before the call that makes it public, and claimed: only the run that moves it
+      // from prepared to publishing makes the call, so two runs at once can't both post it.
+      const claimed = db
+        .prepare("UPDATE publish_jobs SET stage = 'publishing', updated_at = ? WHERE id = ? AND stage = 'prepared' AND status = 'sending'")
+        .run(now.toISOString(), r.id); // the run's clock, which the grace period is measured on
+      if (claimed.changes !== 1) continue;
       r.stage = "publishing";
       const out = await provider.publish(job());
       upd(r.id, { status: "published", error: null, remote_post_id: out.remoteId, release_url: out.url ?? null });
       summary.sent.push(`POSTED ${label}`);
     } catch (e) {
       const msg = (e as Error).message.slice(0, 500);
-      if (e instanceof ProviderRefused && !e.transient) {
+      const clearNo = e instanceof ProviderRefused && e.status >= 400 && e.status < 500 && (!e.transient || e.throttled);
+      if (r.stage === "publishing" && !clearNo) {
+        // Anything short of a clear 4xx "no" (or a rate limit) from the call that makes it public might have gone through
+        // (Meta sometimes answers code 1/2 or a 5xx after publishing). Never publish again blind: keep it in
+        // publishing and let resolve() ask the network. updated_at is left alone so the grace period holds.
+        db.prepare("UPDATE publish_jobs SET error = ? WHERE id = ?").run(msg, r.id);
+        summary.failed.push(`${label}: ${msg} (checking with the network next run)`);
+      } else if (e instanceof ProviderRefused && !e.transient) {
         // The network said no: nothing went public from this call.
         upd(r.id, { status: "failed", error: msg, stage: r.stage === "publishing" ? "prepared" : r.stage });
         summary.failed.push(`${label}: ${msg}`);
@@ -698,7 +716,7 @@ async function driveDirect(db: DB, p: Providers, brands: BrandConfig[], now: Dat
       }
     }
   }
-  for (const postId of touched) rollUp(db, postId, new Date().toISOString());
+  for (const postId of touched) rollUp(db, postId, now.toISOString());
 }
 
 /**

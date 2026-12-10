@@ -316,4 +316,3 @@ export class MetaProvider implements DirectProvider {
   }
 }
 
-export { GraphError };

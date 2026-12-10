@@ -24,7 +24,6 @@
 import type { Part } from "../import/queue";
 
 export type ProviderName = "postiz" | "meta" | "zernio";
-export const PROVIDERS: ProviderName[] = ["postiz", "meta", "zernio"];
 
 export interface ChannelTarget {
   channelId: number;
@@ -98,6 +97,8 @@ export class ProviderRefused extends Error {
     public status: number,
     /** The network says trying again later may work (rate limit, hiccup). */
     public transient = false,
+    /** Turned away by a rate limit before anything was done: safe to try the same call again. */
+    public throttled = false,
   ) {
     super(message);
   }
