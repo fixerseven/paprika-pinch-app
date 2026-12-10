@@ -33,8 +33,24 @@ export interface BrandConfig {
   rules?: string[];
 }
 
+let cached: { file: string; mtimeMs: number; brands: BrandConfig[] } | undefined;
+
+/**
+ * The brands in config/brands.json. Parsed once and kept until the file
+ * changes, so pages and every media request don't re-read it. Treat the
+ * result as read-only.
+ */
 export function loadBrandConfig(file = path.join(process.cwd(), "config", "brands.json")): BrandConfig[] {
-  return (JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ file, "utf8")) as { brands: BrandConfig[] }).brands;
+  const { mtimeMs } = fs.statSync(/*turbopackIgnore: true*/ file);
+  if (cached?.file !== file || cached.mtimeMs !== mtimeMs) {
+    const brands = (JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ file, "utf8")) as { brands: BrandConfig[] }).brands;
+    cached = { file, mtimeMs, brands };
+  }
+  return cached.brands;
+}
+
+export function brandBySlug<B extends Pick<BrandConfig, "slug">>(brands: B[], slug: string): B | undefined {
+  return brands.find((b) => b.slug === slug);
 }
 
 /** Each page's review reminders, by slug. */
@@ -46,6 +62,23 @@ export function pageRules(brands: BrandConfig[] = loadBrandConfig()): Record<str
 export function brandRoot(brand: Pick<BrandConfig, "rootEnv">): string | undefined {
   const v = process.env[brand.rootEnv];
   return v ? path.resolve(v) : undefined;
+}
+
+/**
+ * The real path of `rel` inside a brand's folder, or null if it is missing or
+ * leads outside the folder, through `..` or through a symlink. The one check
+ * behind "never mix brands" for files: an Andar post can't read a Nest file.
+ */
+export function fileInBrand(root: string, rel: string): string | null {
+  const abs = path.resolve(root, rel);
+  if (!abs.startsWith(root + path.sep)) return null;
+  try {
+    const real = fs.realpathSync(/*turbopackIgnore: true*/ abs);
+    const realRoot = fs.realpathSync(/*turbopackIgnore: true*/ root);
+    return real.startsWith(realRoot + path.sep) ? real : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Insert or update brands and channels from config. Returns slug -> brand id. */

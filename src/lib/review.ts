@@ -62,7 +62,9 @@ export function decide(
            ORDER BY id DESC LIMIT 1`,
         )
         .get(postId) as any;
-      if (!last || last.action === "undo") throw new DecisionError("Nothing to undo", 409);
+      // Undo only ever makes a post safer or puts back a review decision. A Stop (hold) is never
+      // reversed by undo, from a phone or a Claude chat: that would bring back a confirm.
+      if (!last || !["approve", "reject", "revise", "confirm"].includes(last.action)) throw new DecisionError("Nothing to undo", 409);
       if (last.actor !== opts.actor) throw new DecisionError("Only the person who decided can undo it", 403);
       if (Date.parse(now) - Date.parse(last.created_at) > UNDO_WINDOW_MS)
         throw new DecisionError("Too late to undo; open the post to change it", 409);

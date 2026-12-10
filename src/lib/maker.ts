@@ -1,8 +1,7 @@
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
 import type { DB } from "./db";
-import type { BrandConfig } from "./brands";
+import { fileInBrand, type BrandConfig } from "./brands";
 import { safeRelPath, type Flag, type Part } from "./import/queue";
 import { localToUtc } from "./time";
 import { targetsFor } from "./targets";
@@ -101,9 +100,9 @@ export function submitPost(
     if (typeof p !== "string" || !safeRelPath(p)) throw new MakerError(`media[${i}].path must be relative to the ${brand.name} folder`);
     if (!MEDIA.test(p)) throw new MakerError(`media[${i}].path isn't an image or video`);
     if (rootAbs) {
-      const abs = path.resolve(rootAbs, p);
-      if (!abs.startsWith(rootAbs + path.sep)) throw new MakerError(`media[${i}].path is outside the ${brand.name} folder`);
-      if (!fs.existsSync(abs)) throw new MakerError(`media[${i}].path not found in the ${brand.name} folder: ${p}`);
+      if (!path.resolve(rootAbs, p).startsWith(rootAbs + path.sep))
+        throw new MakerError(`media[${i}].path is outside the ${brand.name} folder`);
+      if (!fileInBrand(rootAbs, p)) throw new MakerError(`media[${i}].path not found in the ${brand.name} folder: ${p}`);
     }
     positions[part] = (positions[part] ?? 0) + 1;
     return { part, position: positions[part], path: p, kind: VIDEO.test(p) ? ("video" as const) : ("image" as const) };

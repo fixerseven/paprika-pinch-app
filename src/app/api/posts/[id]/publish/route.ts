@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getDb } from "@/lib/db";
-import { COOKIE, readSession } from "@/lib/auth";
+import { COOKIE, readSession, sameOrigin } from "@/lib/auth";
 import { loadBrandConfig } from "@/lib/brands";
 import { DecisionError } from "@/lib/review";
 import { confirmPost, retryPost, stopPost } from "@/lib/publish";
@@ -17,9 +17,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const actor = readSession((await cookies()).get(COOKIE)?.value);
   if (!actor) return NextResponse.json({ error: "Sign in first" }, { status: 401 });
-  const origin = req.headers.get("origin");
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-  if (origin && new URL(origin).host !== host)
+  if (!sameOrigin(req))
     return NextResponse.json({ error: "Cross-site request refused" }, { status: 403 });
 
   const { id } = await params;

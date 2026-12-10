@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { authEnabled } from "@/lib/auth";
+import { devOpen, safeNext } from "@/lib/auth";
 import Wordmark from "../ui/Wordmark";
 
 export const dynamic = "force-dynamic";
@@ -7,11 +7,13 @@ export const dynamic = "force-dynamic";
 const ERRORS: Record<string, string> = {
   wrong: "That passcode isn't right.",
   locked: "Too many tries. Wait five minutes.",
+  off: "Sign-in isn't set up on this server (PINCH_PASSCODE).",
 };
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
-  const { next = "/", error } = await searchParams;
-  if (!authEnabled()) redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/");
+  const { next: rawNext, error } = await searchParams;
+  const next = safeNext(rawNext, "/");
+  if (devOpen()) redirect(next);
   return (
     <form className="login" method="post" action="/api/login">
       <h1>

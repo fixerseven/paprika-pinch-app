@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { getDb } from "@/lib/db";
-import { brandRoot, loadBrandConfig } from "@/lib/brands";
+import { brandBySlug, brandRoot, fileInBrand, loadBrandConfig } from "@/lib/brands";
 import { cookies } from "next/headers";
 import { COOKIE, readSession } from "@/lib/auth";
 
@@ -36,14 +36,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ mediaId:
     .get(Number(mediaId)) as { path: string; slug: string } | undefined;
   if (!row) return new Response("Not found", { status: 404 });
 
-  const brand = loadBrandConfig().find((b) => b.slug === row.slug);
+  const brand = brandBySlug(loadBrandConfig(), row.slug);
   const root = brand && brandRoot(brand);
   if (!root) return new Response("This brand's folder isn't set up on this machine", { status: 404 });
 
-  const file = path.resolve(root, row.path);
-  if (!file.startsWith(root + path.sep)) return new Response("Forbidden", { status: 403 });
-  const type = TYPES[path.extname(file).toLowerCase()];
+  const type = TYPES[path.extname(row.path).toLowerCase()];
   if (!type) return new Response("Unsupported file type", { status: 415 });
+  const file = fileInBrand(root, row.path);
+  if (!file) return new Response("File not found", { status: 404 });
 
   let stat: fs.Stats;
   try {
@@ -52,11 +52,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ mediaId:
     return new Response("File not found", { status: 404 });
   }
 
+  // Thumbnails are re-fetched often; let the phone revalidate with a 304 instead of re-downloading.
+  const etag = `W/"${stat.size.toString(36)}-${Math.floor(stat.mtimeMs).toString(36)}"`;
   const headers: Record<string, string> = {
     "Content-Type": type,
     "Accept-Ranges": "bytes",
     "Cache-Control": "private, max-age=300",
+    ETag: etag,
+    "Last-Modified": stat.mtime.toUTCString(),
   };
+  if (req.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers });
 
   // Range requests, so videos can seek on a phone.
   const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("range") ?? "");
