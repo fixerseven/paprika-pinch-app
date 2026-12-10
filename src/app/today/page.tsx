@@ -27,9 +27,20 @@ export default async function Today() {
         <Icon name="back" />
         Inbox
       </Link>
-      <header className="page-head">
-        <h1>{posts.length ? `Confirm ${posts.length} for today` : "Nothing to confirm"}</h1>
-      </header>
+      {posts.length === 0 && (
+        <section className="empty">
+          <h1>Nothing to confirm</h1>
+          <p>Posts you approved show up here on the morning they go out. One more tap and they&apos;re sent.</p>
+          <Link href="/calendar" className="sec" style={{ marginTop: 8 }}>
+            See the calendar
+          </Link>
+        </section>
+      )}
+      {posts.length > 0 && (
+        <header className="page-head">
+          <h1>Confirm {posts.length} for today</h1>
+        </header>
+      )}
       {posts.length > 0 && (
         <p className="sub" style={{ margin: "0 24px 8px" }}>
           You approved these. Confirm and Pinch sends them to Postiz for their time.

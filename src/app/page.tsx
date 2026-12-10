@@ -46,6 +46,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
     new Date(),
   );
 
+  const waiting = new Set(cards.map((c) => c.id));
   const reviewGroups = groupByPage(cards);
   const todayGroups = groupByPage(todays);
   const more = (n: number, what: string) =>
@@ -165,7 +166,11 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
                       {g.items.length} {g.items.length === 1 ? "post" : "posts"} · {g.items.map((p) => p.localTime).join(", ")}
                     </span>
                   </span>
-                  {flagged && <span className="rt bad">{flagged.missed ? "Missed" : flagged.state === "failed" ? "Failed" : "Check"}</span>}
+                  {flagged ? (
+                    <span className="rt bad">{flagged.missed ? "Missed" : flagged.state === "failed" ? "Failed" : "Check"}</span>
+                  ) : g.items.some((p) => waiting.has(p.id)) ? (
+                    <span className="rt due">Review today</span>
+                  ) : null}
                 </Link>
               </li>
             );
@@ -177,7 +182,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
             const loud = loudFlags(p.flags)[0];
             return (
               <li key={p.id}>
-                <Link href={`/posts/${p.id}`} className="trow" style={{ "--brand": brand.get(p.brandSlug)?.colour } as React.CSSProperties}>
+                <Link href={waiting.has(p.id) ? `/review?from=${p.id}` : `/posts/${p.id}`} className="trow" style={{ "--brand": brand.get(p.brandSlug)?.colour } as React.CSSProperties}>
                   <span className="tm num">{p.localTime}</span>
                   <span className="mid">
                     <span className="t">{p.title}</span>
@@ -188,6 +193,8 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
                   </span>
                   {loud ? (
                     <span className={`rt ${loud.tone}`}>{loud.tone === "bad" ? "Fix" : "Check"}</span>
+                  ) : waiting.has(p.id) && !p.missed ? (
+                    <span className="rt due">Review today</span>
                   ) : p.state !== "scheduled" && p.state !== "published" && p.state !== "approved" ? (
                     <span className={`rt${p.missed || p.state === "failed" ? " bad" : ""}`}>{p.missed ? "Missed" : STATE_LABEL[p.state]}</span>
                   ) : null}
