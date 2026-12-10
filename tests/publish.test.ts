@@ -361,3 +361,27 @@ describe("gate holes closed", () => {
     expect(stateOf(id)).toBe("scheduled");
   });
 });
+
+describe("stop that comes too late", () => {
+  it("a post that went live despite a Stop shows Posted, not On hold", async () => {
+    const { id } = newPost();
+    approve(id);
+    confirm(id);
+    await run();
+    stopPost(db, id, { actor: "nath", now: later(2) });
+    for (const k of api.states.keys()) api.states.set(k, "PUBLISHED");
+    api.deletePost = async () => {
+      throw new Error("Postiz is down");
+    };
+    await run(later(3));
+    expect(stateOf(id)).toBe("published");
+  });
+
+  it("undoing a send-back never brings back a confirm", () => {
+    const { id } = newPost();
+    approve(id);
+    confirm(id);
+    decide(db, id, "revise", { actor: "nath", comment: "fix it", now: later(1) });
+    expect(() => decide(db, id, "undo", { actor: "nath", now: later(1) })).toThrow(/approve and confirm it again/);
+  });
+});

@@ -310,8 +310,10 @@ async function syncStatuses(db: DB, api: PostizApi, now: string): Promise<number
 /** A post's state from its current version's jobs: all posted → Posted; any failed → Failed; all in Postiz → Scheduled. */
 function rollUp(db: DB, postId: number, now: string) {
   const post = loadPost(db, postId);
-  // Only posts on their way out follow their jobs. A Stop (held), send-back or drop wins until pullBack has run.
-  if (!post || !["approved", "scheduled", "failed", "published"].includes(post.state)) return;
+  if (!post) return;
+  // A Stop (held), send-back or drop wins over Scheduled/Failed until pullBack has run, but a post that
+  // went live anyway always shows Posted: that also blocks any new decision on it.
+  const onItsWay = ["approved", "scheduled", "failed", "published"].includes(post.state);
   const jobs = db
     .prepare(
       `SELECT j.status, j.error, c.platform, j.part FROM publish_jobs j LEFT JOIN channels c ON c.id = j.channel_id
@@ -320,6 +322,10 @@ function rollUp(db: DB, postId: number, now: string) {
     .all(postId, post.current_version_id) as { status: string; error: string | null; platform: string; part: string }[];
   const expected = targetsOf(db, post).length;
   if (!jobs.length) return;
+  if (!onItsWay) {
+    if (jobs.some((j) => j.status === "published")) setPostState(db, postId, "published", "Posted (it went out before the stop reached Postiz)", now);
+    return;
+  }
   const failed = jobs.find((j) => j.status === "failed" || j.status === "sending");
   if (failed) {
     const what = `${failed.part} on ${failed.platform}`;
@@ -478,10 +484,21 @@ async function sendPost(
         o.summary.failed.push(`${post.external_id}: no longer confirmed; stopped before sending`);
         break;
       }
+      // If slow uploads left less than a minute before `at`, push it out again so Postiz isn't handed a past
+      // time, but never past the post's own day.
+      const sendAt = Date.parse(at) >= sendNow.getTime() + MIN_LEAD_MS / 2 ? at : new Date(sendNow.getTime() + MIN_LEAD_MS).toISOString();
+      if (todayIn(post.timezone, new Date(sendAt)) !== post.local_date) {
+        db.prepare("UPDATE publish_jobs SET status = 'cancelled', error = ?, updated_at = ? WHERE id = ?").run(
+          "Its day ended before it could be sent",
+          sendNow.toISOString(),
+          jobId,
+        );
+        o.summary.failed.push(`${post.external_id}: its day ended before it could be sent`);
+        break;
+      }
       const postizId = await api.createPost({
         type: "schedule",
-        // If slow uploads left less than a minute before `at`, push it out again so Postiz isn't handed a past time.
-        date: Date.parse(at) >= sendNow.getTime() + MIN_LEAD_MS / 2 ? at : new Date(sendNow.getTime() + MIN_LEAD_MS).toISOString(),
+        date: sendAt,
         integrationId: t.integrationId!,
         content: t.part === "story" ? " " : caption, // Postiz rejects an empty post; stories go uncaptioned
         media: files,
@@ -549,7 +566,18 @@ export async function runPublisher(
     const post = loadPost(db, id)!;
     if (onItsDay(post, now)) ready.push(id);
     else if (!dryRun && post.local_date < todayIn(post.timezone, now)) {
-      setPostState(db, id, "failed", "Its day passed before it could go out; pick a new date and confirm again", nowIso);
+      const partly = db
+        .prepare("SELECT 1 FROM publish_jobs WHERE post_id = ? AND version_id = ? AND source = 'pinch' AND status <> 'cancelled' LIMIT 1")
+        .get(id, post.current_version_id);
+      setPostState(
+        db,
+        id,
+        "failed",
+        partly
+          ? "Its day passed with only some channels sent; the rest didn't go out. Check Postiz"
+          : "Its day passed before it could go out; pick a new date and confirm again",
+        nowIso,
+      );
       summary.failed.push(`${post.external_id}: its day passed before it went out`);
     }
   }
