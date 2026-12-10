@@ -1,16 +1,11 @@
-import crypto from "node:crypto";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { getDb } from "@/lib/db";
+import { isMakerToken, makerName } from "@/lib/auth";
 import { buildMcpServer, type Caller } from "@/lib/mcp";
 import { touchGrant, verifyAccess } from "@/lib/oauth";
 import { publicUrl } from "@/lib/publicUrl";
 
 export const dynamic = "force-dynamic";
-
-const same = (a: string, b: string) => {
-  const h = (s: string) => crypto.createHash("sha256").update(s).digest();
-  return crypto.timingSafeEqual(h(a), h(b));
-};
 
 /**
  * Who is calling: Nath through a Claude connector (OAuth access token), or a
@@ -26,11 +21,7 @@ function callerFor(req: Request): Caller | null {
     touchGrant(db, who.grantId);
     return { role: "approver", actor: who.actor, app: who.app };
   }
-  const maker = process.env.PINCH_MAKER_TOKEN;
-  if (maker && same(token, maker)) {
-    const name = (req.headers.get("x-pinch-maker") ?? "maker").replace(/[^\w .-]/g, "").slice(0, 40) || "maker";
-    return { role: "maker", maker: name };
-  }
+  if (isMakerToken(token)) return { role: "maker", maker: makerName(req) };
   return null;
 }
 

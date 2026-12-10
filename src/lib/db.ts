@@ -34,14 +34,23 @@ export function openDb(file: string): DB {
   const db = new Database(file);
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
+  // Safe with WAL (a power cut can lose only the last commit, never corrupt), and saves an fsync per commit.
+  db.pragma("synchronous = NORMAL");
+  // The server, importer and publisher share the file; wait for a lock instead of failing.
+  db.pragma("busy_timeout = 5000");
   migrate(db);
   return db;
 }
 
 let shared: DB | undefined;
 
+/** Where the database lives: PINCH_DB_PATH, or ./data/pinch.db. */
+export function dbPath(): string {
+  return process.env.PINCH_DB_PATH || "./data/pinch.db";
+}
+
 /** The app's database, opened once per server process. */
 export function getDb(): DB {
-  if (!shared) shared = openDb(process.env.PINCH_DB_PATH || "./data/pinch.db");
+  if (!shared) shared = openDb(dbPath());
   return shared;
 }

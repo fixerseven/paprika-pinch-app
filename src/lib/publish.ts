@@ -2,12 +2,19 @@ import fs from "node:fs";
 import path from "node:path";
 import type { DB } from "./db";
 import type { BrandConfig } from "./brands";
-import { brandRoot } from "./brands";
+import { brandBySlug, brandRoot, fileInBrand } from "./brands";
 import type { Part, PostState } from "./import/queue";
 import { UNFINISHED_MARKERS } from "./import/captions";
 import { DecisionError, hasYes } from "./review";
 import { todayIn } from "./time";
 import { PostizRefused, type PostizApi, type PostizIntegration, type PostizMedia } from "./postiz";
+import { ProviderRefused, type ChannelTarget, type DirectJob, type DirectProvider, type PostFile, type ProviderName } from "./providers/types";
+
+/** The engines the publisher can use this run. A channel whose engine is missing is refused, never rerouted. */
+export interface Providers {
+  postiz?: PostizApi | null;
+  meta?: DirectProvider | null;
+}
 
 /**
  * Day-of confirm and publishing (phase 3).
@@ -15,12 +22,14 @@ import { PostizRefused, type PostizApi, type PostizIntegration, type PostizMedia
  * The rule: nothing reaches Postiz unless Nath approved this exact version
  * (a yes in Pinch, never the importer) AND confirmed it on the day it goes out.
  * Both are checked again, from the database, right before every call that
- * creates a post in Postiz. Only brands switched over to Pinch
+ * creates a post in Postiz or makes a post public through Pinch's own engine. Only brands switched over to Pinch
  * (`"publishing": "pinch"` in config/brands.json) are ever sent.
  */
 
 /** How far ahead of "now" a post must be scheduled, so Postiz has time to pick it up. */
 export const MIN_LEAD_MS = 2 * 60_000;
+/** After an unanswered publish, how long Pinch keeps asking the network before calling it stuck. */
+export const UNANSWERED_GRACE_MS = 15 * 60_000;
 /** Threads refuses longer captions. */
 const THREADS_MAX = 500;
 
@@ -79,10 +88,15 @@ export function hasConfirm(db: DB, postId: number): boolean {
 export function cleared(db: DB, postId: number, brands: BrandConfig[]): boolean {
   const post = loadPost(db, postId);
   if (!post) return false;
-  if (!publishesViaPinch(brands.find((b) => b.slug === post.brand_slug))) return false;
+  if (!publishesViaPinch(brandBySlug(brands, post.brand_slug))) return false;
   // 'failed' too, so a half-sent post keeps the channels that did reach Postiz.
   if (post.state !== "approved" && post.state !== "scheduled" && post.state !== "failed") return false;
   return hasYes(db, postId, post.current_version_id) && hasConfirm(db, postId);
+}
+
+/** A new send only goes out on the post's own day: a confirm from an earlier day never sends a late post. */
+function onItsDay(post: Pick<PostRow, "timezone" | "local_date">, now: Date): boolean {
+  return todayIn(post.timezone, now) === post.local_date;
 }
 
 function record(
@@ -108,7 +122,8 @@ function record(
 /**
  * Nath's day-of confirm: "yes, this goes out today". Only for the version Nath
  * approved, only on the post's own day, only for brands switched over to Pinch.
- * The publisher sends it to Postiz within a minute.
+ * The publisher sends it to Postiz within a minute, or (Pinch's own engine)
+ * prepares it shortly before the slot and posts it at the slot.
  */
 export function confirmPost(
   db: DB,
@@ -120,7 +135,7 @@ export function confirmPost(
   return db.transaction(() => {
     const post = loadPost(db, postId);
     if (!post) throw new DecisionError("No such post", 404);
-    if (!publishesViaPinch(opts.brands.find((b) => b.slug === post.brand_slug)))
+    if (!publishesViaPinch(brandBySlug(opts.brands, post.brand_slug)))
       throw new DecisionError("This page still posts through the old pipeline", 409);
     if (post.state !== "approved") throw new DecisionError(`Can't confirm a post that is ${post.state}`, 409);
     if (opts.versionId == null) throw new DecisionError("Say which version you're confirming", 400);
@@ -131,7 +146,8 @@ export function confirmPost(
       throw new DecisionError("You can confirm a post only on the day it goes out", 409);
     if (hasConfirm(db, postId)) throw new DecisionError("Already confirmed", 409);
     const prevReason = (db.prepare("SELECT state_reason FROM posts WHERE id = ?").get(postId) as { state_reason: string | null }).state_reason;
-    const id = record(db, post, "confirm", "approved", `Confirmed by ${opts.actor}; going to Postiz`, {
+    const direct = targetsOf(db, post).some((t) => t.provider !== "postiz");
+    const id = record(db, post, "confirm", "approved", `Confirmed by ${opts.actor}; ${direct ? `Pinch posts it at ${post.local_time}` : "going to Postiz"}`, {
       actor: opts.actor,
       now,
       via: opts.via,
@@ -203,14 +219,7 @@ export interface PublishSummary {
   wouldSend: string[];
 }
 
-interface Target {
-  channelId: number;
-  key: string;
-  platform: string;
-  name: string;
-  integrationId: string | null;
-  part: Part;
-}
+type Target = ChannelTarget;
 
 const platformOf = (identifier: string) => identifier.toLowerCase().split("-")[0];
 const norm = (s: string | undefined | null) => (s ?? "").trim().toLowerCase().replace(/^@/, "");
@@ -244,19 +253,12 @@ function targetsOf(db: DB, post: PostRow): Target[] {
   // The join on brand_id is a second guard on top of the post_channels trigger.
   return db
     .prepare(
-      `SELECT c.id AS channelId, c.key, c.platform, c.name, c.postiz_integration_id AS integrationId, pc.part
+      `SELECT c.id AS channelId, c.key, c.platform, c.name, c.postiz_integration_id AS integrationId, pc.part, c.provider
        FROM post_channels pc JOIN channels c ON c.id = pc.channel_id
        WHERE pc.post_id = ? AND c.brand_id = ? AND c.active = 1
        ORDER BY CASE pc.part WHEN 'feed' THEN 0 WHEN 'reel' THEN 1 ELSE 2 END, c.platform`,
     )
     .all(post.id, post.brand_id) as Target[];
-}
-
-/** Resolve a media path inside the brand's own folder; null if it escapes or is missing. */
-export function mediaFile(root: string, rel: string): string | null {
-  const file = path.resolve(root, rel);
-  if (!file.startsWith(root + path.sep)) return null;
-  return fs.existsSync(/*turbopackIgnore: true*/ file) ? file : null;
 }
 
 function setPostState(db: DB, postId: number, state: PostState, reason: string, now: string) {
@@ -267,11 +269,11 @@ function setPostState(db: DB, postId: number, state: PostState, reason: string, 
 async function syncStatuses(db: DB, api: PostizApi, now: string): Promise<number> {
   const jobs = db
     .prepare(
-      `SELECT j.id, j.post_id, j.postiz_post_id, j.publish_at, c.platform FROM publish_jobs j
+      `SELECT j.id, j.post_id, j.remote_post_id, j.publish_at, c.platform FROM publish_jobs j
        LEFT JOIN channels c ON c.id = j.channel_id
-       WHERE j.source = 'pinch' AND j.status = 'scheduled' AND j.postiz_post_id IS NOT NULL`,
+       WHERE j.source = 'pinch' AND j.provider = 'postiz' AND j.status = 'scheduled' AND j.remote_post_id IS NOT NULL`,
     )
-    .all() as { id: number; post_id: number; postiz_post_id: string; publish_at: string; platform: string | null }[];
+    .all() as { id: number; post_id: number; remote_post_id: string; publish_at: string; platform: string | null }[];
   if (!jobs.length) return 0;
   const times = jobs.map((j) => Date.parse(j.publish_at));
   const start = new Date(Math.min(...times) - 2 * 86400_000).toISOString();
@@ -281,10 +283,12 @@ async function syncStatuses(db: DB, api: PostizApi, now: string): Promise<number
   let changed = 0;
   const touched = new Set<number>();
   for (const j of jobs) {
-    const p = live.get(j.postiz_post_id);
+    const p = live.get(j.remote_post_id);
     let status: string | null = null;
     let error: string | null = null;
     if (!p) {
+      // An empty answer is more likely an API hiccup than every post deleted; only call it gone when Postiz listed others.
+      if (!live.size) continue;
       status = "failed";
       error = "No longer in Postiz (deleted there?)";
     } else if (p.state === "PUBLISHED") status = "published";
@@ -311,18 +315,46 @@ async function syncStatuses(db: DB, api: PostizApi, now: string): Promise<number
 function rollUp(db: DB, postId: number, now: string) {
   const post = loadPost(db, postId);
   if (!post) return;
+  // A Stop (held), send-back or drop wins over Scheduled/Failed until pullBack has run, but a post that
+  // went live anyway always shows Posted: that also blocks any new decision on it.
+  const onItsWay = ["approved", "scheduled", "failed", "published"].includes(post.state);
   const jobs = db
     .prepare(
-      `SELECT j.status, j.error, c.platform, j.part FROM publish_jobs j LEFT JOIN channels c ON c.id = j.channel_id
+      `SELECT j.status, j.error, j.provider, j.stage, j.updated_at, c.platform, j.part FROM publish_jobs j LEFT JOIN channels c ON c.id = j.channel_id
        WHERE j.post_id = ? AND j.version_id = ? AND j.source = 'pinch' AND j.status <> 'cancelled'`,
     )
-    .all(postId, post.current_version_id) as { status: string; error: string | null; platform: string; part: string }[];
+    .all(postId, post.current_version_id) as {
+    status: string;
+    error: string | null;
+    provider: ProviderName;
+    stage: string | null;
+    updated_at: string;
+    platform: string;
+    part: string;
+  }[];
   const expected = targetsOf(db, post).length;
   if (!jobs.length) return;
-  const failed = jobs.find((j) => j.status === "failed" || j.status === "sending");
+  if (!onItsWay) {
+    if (jobs.some((j) => j.status === "published")) setPostState(db, postId, "published", "Posted (it went out before the stop reached it)", now);
+    return;
+  }
+  // A job Pinch is still carrying itself (preparing, or waiting for the slot) is in progress, not stuck.
+  // An unanswered publish gets a few runs to be resolved by asking the network before it counts as stuck.
+  const inProgress = (j: (typeof jobs)[number]) =>
+    j.status === "sending" &&
+    j.provider !== "postiz" &&
+    (j.stage !== "publishing" || Date.parse(now) - Date.parse(j.updated_at) < UNANSWERED_GRACE_MS);
+  const failed = jobs.find((j) => j.status === "failed" || (j.status === "sending" && !inProgress(j)));
   if (failed) {
     const what = `${failed.part} on ${failed.platform}`;
-    setPostState(db, postId, "failed", failed.status === "sending" ? `Sending ${what} was interrupted; check Postiz, then try again` : `${what}: ${failed.error}`, now);
+    const where = failed.provider === "postiz" ? "Postiz" : `the ${failed.platform === "instagram" ? "Instagram account" : "page"}`;
+    setPostState(
+      db,
+      postId,
+      "failed",
+      failed.status === "sending" ? `Sending ${what} was interrupted; check ${where}, then try again` : `${what}: ${failed.error}`,
+      now,
+    );
   } else if (jobs.length >= expected && jobs.every((j) => j.status === "published")) {
     setPostState(db, postId, "published", "Posted", now);
   } else if (jobs.length >= expected && jobs.every((j) => j.status === "scheduled" || j.status === "published")) {
@@ -337,9 +369,9 @@ function rollUp(db: DB, postId: number, now: string) {
 async function pullBack(db: DB, api: PostizApi, brands: BrandConfig[], now: string, dryRun: boolean): Promise<string[]> {
   const jobs = db
     .prepare(
-      `SELECT j.id, j.post_id, j.version_id, j.postiz_post_id, j.status, p.current_version_id, p.external_id, j.part, c.platform
+      `SELECT j.id, j.post_id, j.version_id, j.remote_post_id, j.status, p.current_version_id, p.external_id, j.part, c.platform
        FROM publish_jobs j JOIN posts p ON p.id = j.post_id LEFT JOIN channels c ON c.id = j.channel_id
-       WHERE j.source = 'pinch' AND j.status = 'scheduled' AND j.postiz_post_id IS NOT NULL`,
+       WHERE j.source = 'pinch' AND j.provider = 'postiz' AND j.status = 'scheduled' AND j.remote_post_id IS NOT NULL`,
     )
     .all() as any[];
   const pulled: string[] = [];
@@ -352,7 +384,7 @@ async function pullBack(db: DB, api: PostizApi, brands: BrandConfig[], now: stri
       continue;
     }
     try {
-      await api.deletePost(j.postiz_post_id);
+      await api.deletePost(j.remote_post_id);
     } catch (e) {
       if (!(e instanceof PostizRefused && e.status === 404)) {
         pulled.push(`COULDN'T PULL ${label}: ${(e as Error).message}`);
@@ -374,14 +406,14 @@ async function pullBack(db: DB, api: PostizApi, brands: BrandConfig[], now: stri
   return pulled;
 }
 
-/** Send one cleared post: one Postiz post per channel and part, claimed first so it can never go twice. */
+/** Send one cleared post: one job per channel and part, claimed first so it can never go twice. */
 async function sendPost(
   db: DB,
-  api: PostizApi,
+  p: Providers,
   post: PostRow,
   brand: BrandConfig,
   brands: BrandConfig[],
-  live: Map<string, PostizIntegration>,
+  live: () => Promise<Map<string, PostizIntegration>>,
   o: { now: Date; dryRun: boolean; summary: PublishSummary },
 ) {
   const nowIso = o.now.toISOString();
@@ -399,8 +431,8 @@ async function sendPost(
   if (!version) return fail("The approved version is missing");
   const caption = (version.caption ?? "").trim();
   const media = db
-    .prepare("SELECT id, part, position, path FROM media WHERE version_id = ? ORDER BY position")
-    .all(versionId) as { id: number; part: Part; position: number; path: string }[];
+    .prepare("SELECT id, part, position, path, kind FROM media WHERE version_id = ? ORDER BY position")
+    .all(versionId) as { id: number; part: Part; position: number; path: string; kind: "image" | "video" }[];
 
   const targets = targetsOf(db, post);
   if (!targets.length) return fail("No active channels for this post");
@@ -408,72 +440,132 @@ async function sendPost(
     (
       db
         .prepare(
-          `SELECT channel_id, part, status FROM publish_jobs WHERE post_id = ? AND version_id = ? AND source = 'pinch' AND status <> 'cancelled'`,
+          `SELECT channel_id, part, status, provider FROM publish_jobs WHERE post_id = ? AND version_id = ? AND source = 'pinch' AND status <> 'cancelled'`,
         )
-        .all(post.id, versionId) as { channel_id: number; part: Part; status: string }[]
-    ).map((j) => [`${j.channel_id}:${j.part}`, j.status]),
+        .all(post.id, versionId) as { channel_id: number; part: Part; status: string; provider: ProviderName }[]
+    ).map((j) => [`${j.channel_id}:${j.part}`, j]),
   );
   const todo = targets.filter((t) => !already.has(`${t.channelId}:${t.part}`));
-  const stuck = targets.find((t) => already.get(`${t.channelId}:${t.part}`) === "sending");
+  const stuck = targets.find((t) => {
+    const j = already.get(`${t.channelId}:${t.part}`);
+    return j?.status === "sending" && j.provider === "postiz";
+  });
   if (stuck) return fail(`Sending ${stuck.part} on ${stuck.platform} was interrupted; check Postiz, then try again`);
   if (!todo.length) {
     if (!o.dryRun) rollUp(db, post.id, nowIso);
     return;
   }
 
+  const filesFor = (t: Target): PostFile[] =>
+    media.filter((m) => m.part === t.part).map((m) => ({ id: m.id, rel: m.path, abs: fileInBrand(root, m.path) ?? "", kind: m.kind }));
+  // Pinch's own engine starts preparing a while before the slot and posts at the slot.
+  const slot = Date.parse(post.scheduled_at);
+  const startsNow = (t: Target) => t.provider === "postiz" || (p.meta ? o.now.getTime() >= slot - p.meta.prepareLeadMs : true);
+
   // Check everything before sending anything, so a post doesn't half-go out over a fixable problem.
   for (const t of todo) {
-    const problem = integrationProblem(t, brand.slug, brands, live);
-    if (problem) return fail(problem);
     const files = media.filter((m) => m.part === t.part);
     if (!files.length) return fail(`No ${t.part} files in the approved version`);
-    for (const m of files) if (!mediaFile(root, m.path)) return fail(`Missing file: ${m.path}`);
+    for (const m of files) if (!fileInBrand(root, m.path)) return fail(`Missing file: ${m.path}`);
     if (t.part !== "story") {
       if (!caption) return fail("The caption is empty");
       const marker = UNFINISHED_MARKERS.find((mk) => caption.includes(mk));
       if (marker) return fail(`The caption still has "${marker}" in it`);
       if (t.platform === "threads" && caption.length > THREADS_MAX) return fail(`Too long for Threads (${caption.length} > ${THREADS_MAX})`);
     }
+    if (t.provider === "postiz") {
+      if (!p.postiz) return fail(`${t.key} posts through Postiz, and Postiz isn't set up on this machine`);
+      const problem = integrationProblem(t, brand.slug, brands, await live());
+      if (problem) return fail(problem);
+    } else if (t.provider === "meta") {
+      if (!p.meta) return fail(`${t.key} posts through Pinch's own engine, which isn't set up on this machine (META_APP_ID / tokens)`);
+      let problem: string | null;
+      try {
+        problem = (await p.meta.preflight(t, filesFor(t), caption)) ?? (startsNow(t) ? await p.meta.checkChannel(t) : null);
+      } catch (e) {
+        // Meta didn't answer the check: not the post's fault. Try again next run.
+        o.summary.failed.push(`${post.external_id}: couldn't reach Meta to check ${t.key} (${(e as Error).message}); trying next run`);
+        return;
+      }
+      if (problem) return fail(`${t.key}: ${problem}`);
+    } else {
+      return fail(`${t.key} is set to ${t.provider}, which Pinch can't post through yet`);
+    }
   }
 
-  const at = new Date(Math.max(Date.parse(post.scheduled_at), o.now.getTime() + MIN_LEAD_MS)).toISOString();
+  const at = new Date(Math.max(slot, o.now.getTime() + MIN_LEAD_MS)).toISOString();
+  const directAt = new Date(Math.max(slot, o.now.getTime())).toISOString();
   if (o.dryRun) {
-    for (const t of todo) o.summary.wouldSend.push(`${post.external_id} ${t.part} → ${t.key} at ${at}`);
+    for (const t of todo)
+      o.summary.wouldSend.push(
+        t.provider === "postiz" ? `${post.external_id} ${t.part} → ${t.key} at ${at}` : `${post.external_id} ${t.part} → ${t.key} at ${directAt} (Pinch posts it)`,
+      );
     return;
   }
 
+  const startedAt = Date.now();
   const uploaded = new Map<number, PostizMedia>();
   const claim = db.prepare(
-    `INSERT INTO publish_jobs (post_id, version_id, channel_id, part, status, publish_at, source, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 'sending', ?, 'pinch', ?, ?) RETURNING id`,
+    `INSERT INTO publish_jobs (post_id, version_id, channel_id, part, status, publish_at, source, provider, stage, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 'sending', ?, 'pinch', ?, ?, ?, ?) RETURNING id`,
   );
   for (const t of todo) {
-    // The gate, again, right before Postiz: the state may have changed while we uploaded.
-    if (!cleared(db, post.id, brands) || loadPost(db, post.id)?.current_version_id !== versionId) {
+    if (!startsNow(t)) continue; // too early for Pinch's own engine; it waits for the slot
+    // The gate, again, right before anything leaves: the state may have changed while we uploaded.
+    if (!cleared(db, post.id, brands) || loadPost(db, post.id)?.current_version_id !== versionId || !onItsDay(post, o.now)) {
       o.summary.failed.push(`${post.external_id}: no longer confirmed; stopped before sending`);
       break;
     }
     let jobId: number;
     try {
-      jobId = (claim.get(post.id, versionId, t.channelId, t.part, at, nowIso, nowIso) as { id: number }).id;
+      const direct = t.provider !== "postiz";
+      jobId = (
+        claim.get(post.id, versionId, t.channelId, t.part, direct ? directAt : at, t.provider, direct ? "preparing" : null, nowIso, nowIso) as {
+          id: number;
+        }
+      ).id;
     } catch {
       continue; // someone else claimed it
     }
+    if (t.provider !== "postiz") continue; // carried by driveDirect, below
     try {
       const files: PostizMedia[] = [];
       for (const m of media.filter((x) => x.part === t.part)) {
-        if (!uploaded.has(m.id)) uploaded.set(m.id, await api.upload(mediaFile(root, m.path)!));
+        if (!uploaded.has(m.id)) uploaded.set(m.id, await p.postiz!.upload(fileInBrand(root, m.path)!));
         files.push(uploaded.get(m.id)!);
       }
-      const postizId = await api.createPost({
+      // Uploads can take minutes: check the gate once more, so a Stop pressed meanwhile still wins.
+      const sendNow = new Date(o.now.getTime() + (Date.now() - startedAt));
+      if (!cleared(db, post.id, brands) || loadPost(db, post.id)?.current_version_id !== versionId || !onItsDay(post, sendNow)) {
+        db.prepare("UPDATE publish_jobs SET status = 'cancelled', error = ?, updated_at = ? WHERE id = ?").run(
+          "Stopped before sending: no longer confirmed",
+          sendNow.toISOString(),
+          jobId,
+        );
+        o.summary.failed.push(`${post.external_id}: no longer confirmed; stopped before sending`);
+        break;
+      }
+      // If slow uploads left less than a minute before `at`, push it out again so Postiz isn't handed a past
+      // time, but never past the post's own day.
+      const sendAt = Date.parse(at) >= sendNow.getTime() + MIN_LEAD_MS / 2 ? at : new Date(sendNow.getTime() + MIN_LEAD_MS).toISOString();
+      if (todayIn(post.timezone, new Date(sendAt)) !== post.local_date) {
+        db.prepare("UPDATE publish_jobs SET status = 'cancelled', error = ?, updated_at = ? WHERE id = ?").run(
+          "Its day ended before it could be sent",
+          sendNow.toISOString(),
+          jobId,
+        );
+        o.summary.failed.push(`${post.external_id}: its day ended before it could be sent`);
+        break;
+      }
+      const postizId = await p.postiz!.createPost({
         type: "schedule",
-        date: at,
+        date: sendAt,
         integrationId: t.integrationId!,
         content: t.part === "story" ? " " : caption, // Postiz rejects an empty post; stories go uncaptioned
         media: files,
         settings: t.platform === "instagram" ? { post_type: t.part === "story" ? "story" : "post" } : undefined,
       });
-      db.prepare("UPDATE publish_jobs SET postiz_post_id = ?, status = 'scheduled', updated_at = ? WHERE id = ?").run(
+      db.prepare("UPDATE publish_jobs SET remote_post_id = ?, status = 'scheduled', updated_at = ? WHERE id = ?").run(
         postizId,
         new Date().toISOString(),
         jobId,
@@ -496,41 +588,233 @@ async function sendPost(
   rollUp(db, post.id, new Date().toISOString());
 }
 
+// ---------------------------------------------------------------------------
+// Pinch's own engine: carry each job through prepare → publish (→ resolve),
+// writing each step down before the next call.
+
+interface DirectRow {
+  id: number;
+  post_id: number;
+  version_id: number;
+  channel_id: number;
+  part: Part;
+  stage: DirectJob["stage"];
+  remote_ref: string | null;
+  publish_at: string;
+  created_at: string;
+  updated_at: string;
+  provider: ProviderName;
+}
+
+async function driveDirect(db: DB, p: Providers, brands: BrandConfig[], now: Date, summary: PublishSummary) {
+  const rows = db
+    .prepare(
+      `SELECT id, post_id, version_id, channel_id, part, stage, remote_ref, publish_at, created_at, updated_at, provider FROM publish_jobs
+       WHERE source = 'pinch' AND provider <> 'postiz' AND status = 'sending' ORDER BY publish_at, id`,
+    )
+    .all() as DirectRow[];
+  const touched = new Set<number>();
+  const upd = (id: number, f: Record<string, string | null>) => {
+    const keys = Object.keys(f);
+    db.prepare(`UPDATE publish_jobs SET ${keys.map((k) => `${k} = @${k}`).join(", ")}, updated_at = @now WHERE id = @id`).run({
+      ...f,
+      id,
+      now: new Date().toISOString(),
+    });
+  };
+
+  for (const r of rows) {
+    const post = loadPost(db, r.post_id);
+    if (!post) continue;
+    touched.add(post.id);
+    const provider = r.provider === "meta" ? p.meta : null;
+    const target = targetsOf(db, post).find((t) => t.channelId === r.channel_id && t.part === r.part);
+    const label = `${post.external_id} ${r.part} → ${target?.key ?? `channel ${r.channel_id}`}`;
+    const stillCleared = () => {
+      const fresh = loadPost(db, r.post_id);
+      // Only on the post's own day: a job left over from an earlier day never goes public late.
+      return !!fresh && fresh.current_version_id === r.version_id && cleared(db, r.post_id, brands) && onItsDay(fresh, now);
+    };
+
+    // Not public yet and no longer confirmed (stopped, undone, new version): drop it. Nothing was posted.
+    if (r.stage !== "publishing" && (!stillCleared() || !target)) {
+      upd(r.id, { status: "cancelled", error: "No longer confirmed for this version; nothing was posted" });
+      summary.pulled.push(`DROPPED ${label} before posting`);
+      continue;
+    }
+    if (!provider) {
+      summary.failed.push(`${label}: ${r.provider} isn't set up on this machine`);
+      continue;
+    }
+    const root = brandRoot(brandBySlug(brands, post.brand_slug)!) ?? "";
+    const files = (
+      db.prepare("SELECT id, path, kind FROM media WHERE version_id = ? AND part = ? ORDER BY position").all(r.version_id, r.part) as {
+        id: number;
+        path: string;
+        kind: "image" | "video";
+      }[]
+    ).map((m) => ({ id: m.id, rel: m.path, abs: fileInBrand(root, m.path) ?? "", kind: m.kind }));
+    const caption = ((db.prepare("SELECT caption FROM versions WHERE id = ?").get(r.version_id) as { caption: string | null })?.caption ?? "").trim();
+    const job = (): DirectJob => ({
+      target: target!,
+      caption: r.part === "story" ? "" : caption,
+      files,
+      at: new Date(r.publish_at),
+      stage: r.stage,
+      ref: r.remote_ref,
+      claimedAt: r.created_at,
+    });
+
+    try {
+      if (r.stage === "publishing") {
+        const res = await provider.resolve(job());
+        if (res.state === "published") {
+          upd(r.id, { status: "published", error: null, remote_post_id: res.remoteId ?? null, release_url: res.url ?? null });
+          summary.sent.push(`POSTED ${label} (confirmed with the network after no answer)`);
+        } else if (res.state === "not-posted" && now.getTime() - Date.parse(r.updated_at) < UNANSWERED_GRACE_MS) {
+          // The network can lag behind a publish that did go through (an Instagram container still
+          // reads FINISHED for a while). Calling it "not posted" now could lead to a second post on
+          // "Try again", so wait out the grace period and ask again.
+          continue;
+        } else if (res.state === "not-posted") {
+          upd(r.id, { status: "failed", error: res.error.slice(0, 500) });
+          summary.failed.push(`${label}: ${res.error}`);
+        }
+        continue;
+      }
+
+      if (r.stage === "preparing") {
+        const prep = await provider.prepare(job());
+        r.remote_ref = prep.ref;
+        if (!prep.ready) {
+          upd(r.id, { remote_ref: prep.ref, error: null });
+          continue;
+        }
+        r.stage = "prepared";
+        upd(r.id, { remote_ref: prep.ref, stage: "prepared", error: null });
+      }
+
+      // prepared: go public at the slot, with both yeses checked once more.
+      if (now.getTime() < Date.parse(r.publish_at)) continue;
+      if (!stillCleared()) {
+        upd(r.id, { status: "cancelled", error: "No longer confirmed for this version; nothing was posted" });
+        summary.pulled.push(`DROPPED ${label} before posting`);
+        continue;
+      }
+      // Another channel of this post failed before anything went out: wait for "Try again" rather than half-post.
+      if (loadPost(db, r.post_id)?.state === "failed") {
+        const any = db
+          .prepare("SELECT 1 FROM publish_jobs WHERE post_id = ? AND version_id = ? AND status = 'published' AND source = 'pinch' LIMIT 1")
+          .get(r.post_id, r.version_id);
+        if (!any) continue;
+      }
+      const problem = await provider.checkChannel(target!);
+      if (problem) {
+        upd(r.id, { status: "failed", error: problem.slice(0, 500) });
+        summary.failed.push(`${label}: ${problem}`);
+        continue;
+      }
+      // Written down before the call that makes it public, and claimed: only the run that moves it
+      // from prepared to publishing makes the call, so two runs at once can't both post it.
+      const claimed = db
+        .prepare("UPDATE publish_jobs SET stage = 'publishing', updated_at = ? WHERE id = ? AND stage = 'prepared' AND status = 'sending'")
+        .run(now.toISOString(), r.id); // the run's clock, which the grace period is measured on
+      if (claimed.changes !== 1) continue;
+      r.stage = "publishing";
+      const out = await provider.publish(job());
+      upd(r.id, { status: "published", error: null, remote_post_id: out.remoteId, release_url: out.url ?? null });
+      summary.sent.push(`POSTED ${label}`);
+    } catch (e) {
+      const msg = (e as Error).message.slice(0, 500);
+      const clearNo = e instanceof ProviderRefused && e.status >= 400 && e.status < 500 && (!e.transient || e.throttled);
+      if (r.stage === "publishing" && !clearNo) {
+        // Anything short of a clear 4xx "no" (or a rate limit) from the call that makes it public might have gone through
+        // (Meta sometimes answers code 1/2 or a 5xx after publishing). Never publish again blind: keep it in
+        // publishing and let resolve() ask the network. updated_at is left alone so the grace period holds.
+        db.prepare("UPDATE publish_jobs SET error = ? WHERE id = ?").run(msg, r.id);
+        summary.failed.push(`${label}: ${msg} (checking with the network next run)`);
+      } else if (e instanceof ProviderRefused && !e.transient) {
+        // The network said no: nothing went public from this call.
+        upd(r.id, { status: "failed", error: msg, stage: r.stage === "publishing" ? "prepared" : r.stage });
+        summary.failed.push(`${label}: ${msg}`);
+      } else if (e instanceof ProviderRefused) {
+        // A refusal that may pass (rate limit, hiccup): nothing went public, so the same step runs again next time.
+        upd(r.id, { error: msg, stage: r.stage === "publishing" ? "prepared" : r.stage });
+        summary.failed.push(`${label}: ${msg} (trying again next run)`);
+      } else {
+        // A hiccup or no answer. Preparing is safe to redo next run; an unanswered publish is resolved by asking the network.
+        upd(r.id, { error: msg });
+        summary.failed.push(`${label}: ${msg} (${r.stage === "publishing" ? "checking with the network next run" : "trying again next run"})`);
+      }
+    }
+  }
+  for (const postId of touched) rollUp(db, postId, now.toISOString());
+}
+
 /**
  * One publisher run: sync what Postiz did, take back anything no longer
- * cleared, then send every post that has both yeses.
+ * cleared, send every post that has both yeses, and carry Pinch's own jobs a step further.
  */
 export async function runPublisher(
   db: DB,
-  api: PostizApi,
+  providers: Providers,
   opts: { brands: BrandConfig[]; now?: Date; dryRun?: boolean },
 ): Promise<PublishSummary> {
   const now = opts.now ?? new Date();
   const nowIso = now.toISOString();
   const dryRun = !!opts.dryRun;
   const summary: PublishSummary = { synced: 0, pulled: [], sent: [], failed: [], wouldSend: [] };
+  const api = providers.postiz ?? null;
 
-  if (!dryRun) summary.synced = await syncStatuses(db, api, nowIso);
-  summary.pulled = await pullBack(db, api, opts.brands, nowIso, dryRun);
+  if (api && !dryRun) {
+    // A Postiz hiccup here must not stop pullBack below: a Stop has to reach Postiz even then.
+    try {
+      summary.synced = await syncStatuses(db, api, nowIso);
+    } catch (e) {
+      summary.failed.push(`Couldn't read back from Postiz: ${(e as Error).message}`);
+    }
+  }
+  if (api) summary.pulled = await pullBack(db, api, opts.brands, nowIso, dryRun);
 
   const pinchBrands = opts.brands.filter(publishesViaPinch);
-  if (!pinchBrands.length) return summary;
-  const candidates = db
-    .prepare(
-      `SELECT p.id FROM posts p JOIN brands b ON b.id = p.brand_id
-       WHERE p.state = 'approved' AND b.slug IN (${pinchBrands.map(() => "?").join(",")})
-       ORDER BY p.scheduled_at`,
-    )
-    .all(...pinchBrands.map((b) => b.slug)) as { id: number }[];
-  const ready = candidates.filter((c) => cleared(db, c.id, opts.brands));
-  if (!ready.length) return summary;
-
-  const live = new Map((await api.integrations()).map((i) => [i.id, i]));
-  for (const { id } of ready) {
-    const post = loadPost(db, id)!;
-    const brand = opts.brands.find((b) => b.slug === post.brand_slug)!;
-    await sendPost(db, api, post, brand, opts.brands, live, { now, dryRun, summary });
+  if (pinchBrands.length) {
+    const candidates = db
+      .prepare(
+        `SELECT p.id FROM posts p JOIN brands b ON b.id = p.brand_id
+         WHERE p.state = 'approved' AND b.slug IN (${pinchBrands.map(() => "?").join(",")})
+         ORDER BY p.scheduled_at`,
+      )
+      .all(...pinchBrands.map((b) => b.slug)) as { id: number }[];
+    const ready: number[] = [];
+    for (const { id } of candidates) {
+      if (!cleared(db, id, opts.brands)) continue;
+      const post = loadPost(db, id)!;
+      if (onItsDay(post, now)) ready.push(id);
+      else if (!dryRun && post.local_date < todayIn(post.timezone, now)) {
+        const partly = db
+          .prepare("SELECT 1 FROM publish_jobs WHERE post_id = ? AND version_id = ? AND source = 'pinch' AND status <> 'cancelled' LIMIT 1")
+          .get(id, post.current_version_id);
+        setPostState(
+          db,
+          id,
+          "failed",
+          partly
+            ? "Its day passed with only some channels sent; the rest didn't go out. Check the page"
+            : "Its day passed before it could go out; pick a new date and confirm again",
+          nowIso,
+        );
+        summary.failed.push(`${post.external_id}: its day passed before it went out`);
+      }
+    }
+    let integrations: Map<string, PostizIntegration> | null = null;
+    const live = async () => (integrations ??= new Map((await api!.integrations()).map((i) => [i.id, i])));
+    for (const id of ready) {
+      const post = loadPost(db, id)!;
+      const brand = brandBySlug(opts.brands, post.brand_slug)!;
+      await sendPost(db, providers, post, brand, opts.brands, live, { now, dryRun, summary });
+    }
   }
+  if (!dryRun) await driveDirect(db, providers, opts.brands, now, summary);
   return summary;
 }
 

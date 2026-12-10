@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ChannelIssue } from "@/lib/queries";
 import { PLATFORM_SHORT } from "@/lib/labels";
 
@@ -25,11 +26,20 @@ export default function ChannelIssues({ issues }: { issues: ChannelIssue[] }) {
               {x.brandName} on {PLATFORM_SHORT[x.platform] ?? x.platform}
             </span>
             <span className="num">
-              {x.reason === "expired" ? "Login expired" : "Switched off"} · {x.posts} {x.posts === 1 ? "post" : "posts"} coming
+              {x.reason === "expired" ? "Login expired" : x.reason === "problem" ? (x.detail ?? "Needs a look") : "Switched off"} · {x.posts}{" "}
+              {x.posts === 1 ? "post" : "posts"} coming
             </span>
           </li>
         ))}
-        <li className="hint">Reconnect it in Postiz on the Mac mini. Posts still go to their other channels.</li>
+        <li className="hint">
+          {issues.some((x) => x.provider === "meta") ? (
+            <>
+              Reconnect it on <Link href="/channels">Channels</Link>.{" "}
+            </>
+          ) : null}
+          {issues.some((x) => x.provider !== "meta") ? "Reconnect it in Postiz on the Mac mini. " : null}
+          Posts still go to their other channels.
+        </li>
       </ul>
     </details>
   );

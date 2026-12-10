@@ -137,3 +137,16 @@ describe("brand separation", () => {
     ).toThrow(/its own brand/);
   });
 });
+
+describe("quiet runs", () => {
+  it("a re-import of an unchanged queue writes nothing but its run log", () => {
+    const changes = () => (db.prepare("SELECT total_changes() AS n").get() as { n: number }).n;
+    importBrand(db, andar(), path.join(FIX, "andar"), { now: new Date("2026-11-16T03:00:00Z") });
+    syncBrands(db, brands);
+    const before = changes();
+    syncBrands(db, brands);
+    const s = importBrand(db, andar(), path.join(FIX, "andar"), { now: new Date("2026-11-16T03:15:00Z") });
+    expect(s.updated + s.created + s.newVersions).toBe(0);
+    expect(changes() - before).toBe(1); // the import_runs row
+  });
+});

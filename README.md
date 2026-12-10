@@ -116,7 +116,9 @@ npm run build && launchctl kickstart -k gui/$(id -u)/com.paprika.pinch
 
 ## Publishing (phase 3)
 
-How a post goes out once its page is switched over:
+Each channel picks its engine in `config/brands.json` with `"provider"`: `"postiz"` (the default, below) or `"meta"`, Pinch's own engine, which posts to Facebook Pages and Instagram itself through the Graph API: prepares 30 minutes before the slot, posts at the slot, settles anything unanswered by asking the network, and checks every channel every half hour. Set-up, how it works and why (what we learned from Postiz's and TryPost's issues): [docs/publishing-engine.md](docs/publishing-engine.md). Connected pages show under Inbox → Channels. No channel is on it yet.
+
+How a post goes out once its page is switched over (through Postiz):
 
 1. **Approve** in Review (the content yes, for that exact version).
 2. **Confirm on the day.** On the morning of a post's day, the inbox says "Confirm N for today" and opens `/today`; each post's page also has "Confirm for 12:00 today". Confirming is only possible on the post's own day (Manila time), and only for the version approved.
@@ -138,6 +140,8 @@ sed "s#__HOME__#$HOME#g" deploy/launchd/com.paprika.pinch-publish.plist > ~/Libr
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.paprika.pinch-publish.plist
 ```
 
+**LaunchAgents.** `deploy/launchd/` has all three: the server (`com.paprika.pinch`, `next start` on 127.0.0.1:3100, started directly, not through npm), the importer (every 15 minutes) and the publisher (every minute). `npm run build` also compiles the scripts to `dist/*.mjs`, which the importer and publisher LaunchAgents run with plain `node` (about 50 ms a run instead of about 450 ms through npm and tsx). So after pulling, always `npm ci && npm run build` before restarting them. `npm run import` and `npm run publish` still work from the terminal.
+
 **Keeping an eye on it.** The publisher records a heartbeat each run. The inbox shows a red line when it hasn't run for 5 minutes or hit an error, when a post didn't go out, when a confirmed post hasn't reached Postiz within 10 minutes, or when a post's time passed without a confirm. With `PINCH_TELEGRAM_BOT_TOKEN` and `PINCH_TELEGRAM_CHAT_ID` set, the same problems go to Telegram, once each. The log is `data/publish.log` (it only writes when something happens).
 
 With no page switched over, the publisher only keeps the status of Pinch's own Postiz posts up to date: it never touches legacy drafts.
@@ -146,12 +150,12 @@ With no page switched over, the publisher only keeps the status of Pinch's own P
 
 ## Data model
 
-`db/migrations/001_init.sql`: Brand → Channel; Post → Version → Media; Post → channels per part; Decision (every swipe, plus import records); Publish job (Postiz post ids and status); Import run. `002_review.sql` adds undo tracking to decisions. `003_connector.sql` adds OAuth clients, connections and tokens for the Claude connector, and `decisions.via`. `005_health.sql` adds `app_status` (publisher heartbeat, sent alerts). `004_publishing.sql` lets a publish job be claimed before Postiz answers, remembers the version it sent, and adds `cancelled` and the live post's link.
+`db/migrations/001_init.sql`: Brand → Channel; Post → Version → Media; Post → channels per part; Decision (every swipe, plus import records); Publish job (Postiz post ids and status); Import run. `002_review.sql` adds undo tracking to decisions. `003_connector.sql` adds OAuth clients, connections and tokens for the Claude connector, and `decisions.via`. `005_health.sql` adds `app_status` (publisher heartbeat, sent alerts). `006_native_publishing.sql` adds each channel's engine, encrypted channel logins for Pinch's own engine, and job stages (`preparing`, `prepared`, `publishing`); Postiz's post id column becomes `remote_post_id`. `004_publishing.sql` lets a publish job be claimed before Postiz answers, remembers the version it sent, and adds `cancelled` and the live post's link.
 
 ## Develop
 
 ```bash
-npm test          # parsers, importer, review, maker API and publisher (against a fake Postiz), with fixtures in tests/fixtures
+npm test          # parsers, importer, review, maker API and publisher (against a fake Postiz and a fake Graph API), with fixtures in tests/fixtures
 npm run typecheck
 npm run dev
 ```
