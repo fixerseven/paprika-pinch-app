@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { DB } from "./db";
 import type { BrandConfig } from "./brands";
-import { brandRoot } from "./brands";
+import { brandBySlug, brandRoot, fileInBrand } from "./brands";
 import type { Part, PostState } from "./import/queue";
 import { UNFINISHED_MARKERS } from "./import/captions";
 import { DecisionError, hasYes } from "./review";
@@ -79,10 +79,15 @@ export function hasConfirm(db: DB, postId: number): boolean {
 export function cleared(db: DB, postId: number, brands: BrandConfig[]): boolean {
   const post = loadPost(db, postId);
   if (!post) return false;
-  if (!publishesViaPinch(brands.find((b) => b.slug === post.brand_slug))) return false;
+  if (!publishesViaPinch(brandBySlug(brands, post.brand_slug))) return false;
   // 'failed' too, so a half-sent post keeps the channels that did reach Postiz.
   if (post.state !== "approved" && post.state !== "scheduled" && post.state !== "failed") return false;
   return hasYes(db, postId, post.current_version_id) && hasConfirm(db, postId);
+}
+
+/** A new send only goes out on the post's own day: a confirm from an earlier day never sends a late post. */
+function onItsDay(post: Pick<PostRow, "timezone" | "local_date">, now: Date): boolean {
+  return todayIn(post.timezone, now) === post.local_date;
 }
 
 function record(
@@ -120,7 +125,7 @@ export function confirmPost(
   return db.transaction(() => {
     const post = loadPost(db, postId);
     if (!post) throw new DecisionError("No such post", 404);
-    if (!publishesViaPinch(opts.brands.find((b) => b.slug === post.brand_slug)))
+    if (!publishesViaPinch(brandBySlug(opts.brands, post.brand_slug)))
       throw new DecisionError("This page still posts through the old pipeline", 409);
     if (post.state !== "approved") throw new DecisionError(`Can't confirm a post that is ${post.state}`, 409);
     if (opts.versionId == null) throw new DecisionError("Say which version you're confirming", 400);
@@ -252,13 +257,6 @@ function targetsOf(db: DB, post: PostRow): Target[] {
     .all(post.id, post.brand_id) as Target[];
 }
 
-/** Resolve a media path inside the brand's own folder; null if it escapes or is missing. */
-export function mediaFile(root: string, rel: string): string | null {
-  const file = path.resolve(root, rel);
-  if (!file.startsWith(root + path.sep)) return null;
-  return fs.existsSync(/*turbopackIgnore: true*/ file) ? file : null;
-}
-
 function setPostState(db: DB, postId: number, state: PostState, reason: string, now: string) {
   db.prepare("UPDATE posts SET state = ?, state_reason = ?, updated_at = ? WHERE id = ?").run(state, reason, now, postId);
 }
@@ -285,6 +283,8 @@ async function syncStatuses(db: DB, api: PostizApi, now: string): Promise<number
     let status: string | null = null;
     let error: string | null = null;
     if (!p) {
+      // An empty answer is more likely an API hiccup than every post deleted; only call it gone when Postiz listed others.
+      if (!live.size) continue;
       status = "failed";
       error = "No longer in Postiz (deleted there?)";
     } else if (p.state === "PUBLISHED") status = "published";
@@ -311,6 +311,9 @@ async function syncStatuses(db: DB, api: PostizApi, now: string): Promise<number
 function rollUp(db: DB, postId: number, now: string) {
   const post = loadPost(db, postId);
   if (!post) return;
+  // A Stop (held), send-back or drop wins over Scheduled/Failed until pullBack has run, but a post that
+  // went live anyway always shows Posted: that also blocks any new decision on it.
+  const onItsWay = ["approved", "scheduled", "failed", "published"].includes(post.state);
   const jobs = db
     .prepare(
       `SELECT j.status, j.error, c.platform, j.part FROM publish_jobs j LEFT JOIN channels c ON c.id = j.channel_id
@@ -319,6 +322,10 @@ function rollUp(db: DB, postId: number, now: string) {
     .all(postId, post.current_version_id) as { status: string; error: string | null; platform: string; part: string }[];
   const expected = targetsOf(db, post).length;
   if (!jobs.length) return;
+  if (!onItsWay) {
+    if (jobs.some((j) => j.status === "published")) setPostState(db, postId, "published", "Posted (it went out before the stop reached Postiz)", now);
+    return;
+  }
   const failed = jobs.find((j) => j.status === "failed" || j.status === "sending");
   if (failed) {
     const what = `${failed.part} on ${failed.platform}`;
@@ -427,7 +434,7 @@ async function sendPost(
     if (problem) return fail(problem);
     const files = media.filter((m) => m.part === t.part);
     if (!files.length) return fail(`No ${t.part} files in the approved version`);
-    for (const m of files) if (!mediaFile(root, m.path)) return fail(`Missing file: ${m.path}`);
+    for (const m of files) if (!fileInBrand(root, m.path)) return fail(`Missing file: ${m.path}`);
     if (t.part !== "story") {
       if (!caption) return fail("The caption is empty");
       const marker = UNFINISHED_MARKERS.find((mk) => caption.includes(mk));
@@ -442,6 +449,7 @@ async function sendPost(
     return;
   }
 
+  const startedAt = Date.now();
   const uploaded = new Map<number, PostizMedia>();
   const claim = db.prepare(
     `INSERT INTO publish_jobs (post_id, version_id, channel_id, part, status, publish_at, source, created_at, updated_at)
@@ -449,7 +457,7 @@ async function sendPost(
   );
   for (const t of todo) {
     // The gate, again, right before Postiz: the state may have changed while we uploaded.
-    if (!cleared(db, post.id, brands) || loadPost(db, post.id)?.current_version_id !== versionId) {
+    if (!cleared(db, post.id, brands) || loadPost(db, post.id)?.current_version_id !== versionId || !onItsDay(post, o.now)) {
       o.summary.failed.push(`${post.external_id}: no longer confirmed; stopped before sending`);
       break;
     }
@@ -462,12 +470,35 @@ async function sendPost(
     try {
       const files: PostizMedia[] = [];
       for (const m of media.filter((x) => x.part === t.part)) {
-        if (!uploaded.has(m.id)) uploaded.set(m.id, await api.upload(mediaFile(root, m.path)!));
+        if (!uploaded.has(m.id)) uploaded.set(m.id, await api.upload(fileInBrand(root, m.path)!));
         files.push(uploaded.get(m.id)!);
+      }
+      // Uploads can take minutes: check the gate once more, so a Stop pressed meanwhile still wins.
+      const sendNow = new Date(o.now.getTime() + (Date.now() - startedAt));
+      if (!cleared(db, post.id, brands) || loadPost(db, post.id)?.current_version_id !== versionId || !onItsDay(post, sendNow)) {
+        db.prepare("UPDATE publish_jobs SET status = 'cancelled', error = ?, updated_at = ? WHERE id = ?").run(
+          "Stopped before sending: no longer confirmed",
+          sendNow.toISOString(),
+          jobId,
+        );
+        o.summary.failed.push(`${post.external_id}: no longer confirmed; stopped before sending`);
+        break;
+      }
+      // If slow uploads left less than a minute before `at`, push it out again so Postiz isn't handed a past
+      // time, but never past the post's own day.
+      const sendAt = Date.parse(at) >= sendNow.getTime() + MIN_LEAD_MS / 2 ? at : new Date(sendNow.getTime() + MIN_LEAD_MS).toISOString();
+      if (todayIn(post.timezone, new Date(sendAt)) !== post.local_date) {
+        db.prepare("UPDATE publish_jobs SET status = 'cancelled', error = ?, updated_at = ? WHERE id = ?").run(
+          "Its day ended before it could be sent",
+          sendNow.toISOString(),
+          jobId,
+        );
+        o.summary.failed.push(`${post.external_id}: its day ended before it could be sent`);
+        break;
       }
       const postizId = await api.createPost({
         type: "schedule",
-        date: at,
+        date: sendAt,
         integrationId: t.integrationId!,
         content: t.part === "story" ? " " : caption, // Postiz rejects an empty post; stories go uncaptioned
         media: files,
@@ -510,7 +541,14 @@ export async function runPublisher(
   const dryRun = !!opts.dryRun;
   const summary: PublishSummary = { synced: 0, pulled: [], sent: [], failed: [], wouldSend: [] };
 
-  if (!dryRun) summary.synced = await syncStatuses(db, api, nowIso);
+  if (!dryRun) {
+    // A Postiz hiccup here must not stop pullBack below: a Stop has to reach Postiz even then.
+    try {
+      summary.synced = await syncStatuses(db, api, nowIso);
+    } catch (e) {
+      summary.failed.push(`Couldn't read back from Postiz: ${(e as Error).message}`);
+    }
+  }
   summary.pulled = await pullBack(db, api, opts.brands, nowIso, dryRun);
 
   const pinchBrands = opts.brands.filter(publishesViaPinch);
@@ -522,13 +560,33 @@ export async function runPublisher(
        ORDER BY p.scheduled_at`,
     )
     .all(...pinchBrands.map((b) => b.slug)) as { id: number }[];
-  const ready = candidates.filter((c) => cleared(db, c.id, opts.brands));
+  const ready: number[] = [];
+  for (const { id } of candidates) {
+    if (!cleared(db, id, opts.brands)) continue;
+    const post = loadPost(db, id)!;
+    if (onItsDay(post, now)) ready.push(id);
+    else if (!dryRun && post.local_date < todayIn(post.timezone, now)) {
+      const partly = db
+        .prepare("SELECT 1 FROM publish_jobs WHERE post_id = ? AND version_id = ? AND source = 'pinch' AND status <> 'cancelled' LIMIT 1")
+        .get(id, post.current_version_id);
+      setPostState(
+        db,
+        id,
+        "failed",
+        partly
+          ? "Its day passed with only some channels sent; the rest didn't go out. Check Postiz"
+          : "Its day passed before it could go out; pick a new date and confirm again",
+        nowIso,
+      );
+      summary.failed.push(`${post.external_id}: its day passed before it went out`);
+    }
+  }
   if (!ready.length) return summary;
 
   const live = new Map((await api.integrations()).map((i) => [i.id, i]));
-  for (const { id } of ready) {
+  for (const id of ready) {
     const post = loadPost(db, id)!;
-    const brand = opts.brands.find((b) => b.slug === post.brand_slug)!;
+    const brand = brandBySlug(opts.brands, post.brand_slug)!;
     await sendPost(db, api, post, brand, opts.brands, live, { now, dryRun, summary });
   }
   return summary;

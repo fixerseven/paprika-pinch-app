@@ -5,10 +5,10 @@
  *   npm run connections revoke 3    # end connection 3
  *   npm run connections revoke-all  # end every connection
  */
-import { openDb } from "../src/lib/db";
+import { dbPath, openDb } from "../src/lib/db";
 import { listGrants, revokeGrant } from "../src/lib/oauth";
 
-const db = openDb(process.env.PINCH_DB_PATH || "./data/pinch.db");
+const db = openDb(dbPath());
 const [cmd, arg] = process.argv.slice(2);
 
 if (cmd === "revoke" && arg) {
