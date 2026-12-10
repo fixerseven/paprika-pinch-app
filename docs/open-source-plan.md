@@ -125,7 +125,7 @@ Two things to avoid. Do not count on donations: Plausible made $300 a month from
 
 ## 8. Risks and decisions only Nath can make
 
-Nath needs to decide six things before the work goes further.
+Nath needs to decide seven things before the work goes further.
 
 1. **Full parity or a firm line.** Should multi-workspace (agency) stay Cloud-only, as recommended, or be free like Postiz with only hosting sold? The firm line protects revenue. Parity builds more goodwill and leaves the trademark as the only fence.
 2. **CLA wording.** Use a broad n8n-style CLA, which keeps the option of a paid licence or relicensing later, or a Postiz-style "always open" CLA, which builds more trust but closes that option for good.
@@ -133,6 +133,14 @@ Nath needs to decide six things before the work goes further.
 4. **What leaves the old repo.** Nath must approve the scrubbed snapshot (brand configs moved to examples, hostname removed) before it is published, and agree to make the current repo private.
 5. **First buyer.** Agencies (many brands each, which needs the agency view early) or single businesses (fine with today's plan)? This was already open in the clients plan, and the answer sets the Agency plan's timing.
 6. **Peso pricing.** A peso price list through PayMongo for Philippine clients, or dollars only through Polar or Paddle at launch?
+
+7. **Where Cloud runs.** The repo's CLAUDE.md says the host is the Mac mini only. That rule is about Andar and Nest ("Pinch Home") and should stay. Pinch Cloud on Railway, as the clients plan proposes, needs Nath to add an explicit exception for the client deployment before any Cloud work starts.
+
+**How this fits the other open PRs.**
+
+- **Clients plan (#10):** keeps its prices and phases. Change the billing provider to Polar first, Paddle second, and the extra channel to $6. It also plans Postgres for Cloud beside SQLite for the Mac mini, which means two schemas to keep in step. For the self-host tier, SQLite should stay the default so `docker compose up` needs no database server. A Postgres path for Cloud can come later behind the same migrations folder.
+- **Website (#11):** its pricing page says "one price per connected channel" and "Free" (early access). Update it to show Community (free, self-host) beside the three Cloud plans, with the extra channel price, once Nath agrees the prices.
+- **Single-process build (#14):** one Node process plus SQLite and a slim multi-stage Docker image is exactly the shape the free self-host tier needs. Merge it before the public launch so the one-click templates use it.
 
 Beyond those decisions, these risks remain open. Whether Polar pays out to Philippine accounts is unverified. Nobody publishes a self-host-to-paid conversion rate. Philippine tax (BIR and VAT) on merchant-of-record payouts was not researched, and an accountant should check it before the first charge. TryPost's $19 plan with approvals could set the market's price anchor below Pinch Solo.
 
