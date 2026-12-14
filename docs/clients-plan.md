@@ -26,8 +26,9 @@ Status: plan only (December 2026). Nothing here is built yet.
    is approved (cheaper per channel, and fully ours).
 4. **Billing priced by connected channels**, $29 to $99 a month like Pozy.
    Stripe doesn't accept businesses registered in the Philippines, so the plan
-   uses **Paddle** (merchant of record, handles global sales tax) for card
-   clients and **PayMongo** for Philippine clients who want GCash or Maya.
+   uses **Polar** (merchant of record, handles global sales tax) first, with
+   **Paddle** as the fallback, and **PayMongo** only if peso prices are added
+   later. Decided December 14, 2026; see `docs/open-source-plan.md`.
    The first few clients can simply be invoiced.
 5. **The approval-first rules stay the product.** Nothing posts without the
    client's yes on the exact version plus the day-of confirm. That's what makes
@@ -61,9 +62,9 @@ are in Paprika's name.
   rejection or a restriction on the client app can never stop Nath's own
   posting.
 - **Privacy policy, terms, data deletion page** at the cloud domain. Meta App
-  Review, Paddle and every OAuth platform ask for them.
-- **Billing accounts:** apply to Paddle (confirm at sign-up that a
-  Philippine-registered seller is accepted) and PayMongo. Both review the
+  Review, Polar and every OAuth platform ask for them.
+- **Billing account:** apply to Polar (confirm at sign-up that it pays out to
+  a Philippine-registered seller); Paddle if it doesn't. Both review the
   business first.
 - **Domain:** `app.pinch...` or similar for the cloud, separate from
   `pinch.hellopaprika.com`, which stays the Mac mini.
@@ -167,10 +168,11 @@ account):
 | Solo | up to 3 | 1 | 2 | $29/mo |
 | Studio | up to 8 | 3 | 5 | $59/mo |
 | Agency | up to 15 | unlimited | unlimited | $99/mo |
-| Extra channel | each | | | $5/mo |
+| Extra channel | each | | | $6/mo |
 
-Annual is two months free. A 14-day trial with no card. Philippine clients can
-pay in pesos through PayMongo. Plans are enforced in one place (connecting a
+Prices confirmed by Nath on December 14, 2026. Annual is two months free. A
+14-day trial with no card. Dollars only at launch; peso prices through PayMongo
+can come later. Plans are enforced in one place (connecting a
 channel past the plan asks to upgrade, nothing breaks for channels already
 connected). A failed payment gives 7 days' grace, then pauses publishing (the
 approval queue still works, nothing gets deleted).
@@ -183,7 +185,7 @@ approval queue still works, nothing gets deleted).
 | Hosting (Railway Pro + Postgres + worker) | about $20 base + $10 to $40 usage, shared by all clients |
 | Storage (Cloudflare R2) | first 10 GB free, then $0.015/GB |
 | Email (sign-in links, alerts) | free tier, then about $20 |
-| Payments | Paddle about 5% + $0.50 per charge; PayMongo about 3.1% to 4% + ₱13 |
+| Payments | Polar 5% + $0.50 per charge, plus 1.5% on international cards (Paddle about the same as fallback) |
 
 A Studio client with 6 channels on Zernio costs us about $20 to $36 in Zernio
 fees plus a share of hosting, against $59. Once Facebook and Instagram move to
@@ -270,10 +272,10 @@ The MCP server already lives at `/mcp` with OAuth. For clients:
 | When | What |
 | --- | --- |
 | Now | Start Meta Business Verification for Paprika; decide the cloud domain name |
-| Now | Sign up for Paddle and PayMongo (business review takes time); a Zernio account |
+| Now | Sign up for Polar (Paddle if Polar can't pay out to the Philippines); a Zernio account |
 | Phase 1 review | Check the roles and the sign-in flow |
 | Phase 2 | Approve the Railway spend (about $30 to $60 a month to start) |
-| Phase 3 | Confirm the plan prices; pick the pilot client |
+| Phase 3 | Pick the pilot client (prices confirmed Dec 14) |
 | Phase 4 | Be the app admin who submits App Review |
 
 ## Open questions
