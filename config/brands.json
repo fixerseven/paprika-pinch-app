@@ -26,7 +26,7 @@
       "timezone": "Asia/Manila",
       "slots": ["08:00", "12:00", "18:00"],
       "approvers": ["nath"],
-      "postIdPattern": "^(?!A[0-9])[A-Z]",
+      "postIdPattern": "^(?!A[0-9]|PK[0-9])[A-Z]",
       "rootEnv": "PINCH_NEST_ROOT",
       "queue": {
         "csv": "Designs/_Post Queue/post-queue.csv",
@@ -36,6 +36,29 @@
         { "key": "nest-facebook", "platform": "facebook", "name": "Nest Workspaces", "postizIntegrationId": "cmvq6kfww0001mi8f8d2exoxu" },
         { "key": "nest-instagram", "platform": "instagram", "name": "Nest Workspaces", "postizIntegrationId": "cmvq6cq5i0001o48p7tqo8isy" },
         { "key": "nest-threads", "platform": "threads", "name": "Nest Workspaces", "postizIntegrationId": null, "active": false, "notes": "Integration id not found in nest-postiz-config.json yet; add it before Nest moves over." }
+      ]
+    },
+    {
+      "slug": "paprika",
+      "name": "Paprika",
+      "colour": "#ED1C24",
+      "timezone": "Asia/Manila",
+      "slots": ["12:00"],
+      "approvers": ["nath"],
+      "postIdPattern": "^PK[0-9]",
+      "rootEnv": "PINCH_PAPRIKA_ROOT",
+      "queue": {
+        "csv": "Social/_Post Queue/post-queue.csv",
+        "postizState": "Social/_Post Queue/postiz-state.json"
+      },
+      "channels": [
+        { "key": "paprika-instagram", "platform": "instagram", "name": "Paprika", "postizIntegrationId": null, "notes": "Add the Postiz integration id, and set name to the account name in Postiz, before Paprika publishes through Pinch." },
+        { "key": "paprika-facebook", "platform": "facebook", "name": "Paprika", "postizIntegrationId": null, "notes": "Add the Postiz integration id, and set name to the page name in Postiz, before Paprika publishes through Pinch." },
+        { "key": "paprika-linkedin", "platform": "linkedin", "name": "Paprika", "postizIntegrationId": null, "notes": "Add the Postiz integration id, and set name to the page name in Postiz, before Paprika publishes through Pinch." }
+      ],
+      "rules": [
+        "No AI talk in Paprika posts; that belongs to Umami.",
+        "The wordmark always has its dot, white versions too."
       ]
     }
   ]

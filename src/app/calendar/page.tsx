@@ -14,12 +14,13 @@ export const dynamic = "force-dynamic";
 type Search = Promise<{ brand?: string; past?: string; days?: string }>;
 
 /** Scheduled and posted are the normal case, so they carry no label. Only what needs a look gets words. */
-function status(p: CalendarPost, waiting: Set<number>): { text: string; tone?: "due" | "bad" } | null {
+function status(p: CalendarPost, waiting: Set<number>, today = ""): { text: string; tone?: "due" | "bad" } | null {
   const loud = loudFlags(p.flags)[0];
   if (p.state === "failed") return { text: "Failed", tone: "bad" };
   if (p.missed) return { text: "Missed", tone: "bad" };
   if (loud) return { text: loud.tone === "bad" ? "Fix" : "Check", tone: loud.tone };
-  if (p.state === "review" || waiting.has(p.id)) return { text: "Review" };
+  // A post going out today without your yes is the one thing to look at today.
+  if (p.state === "review" || waiting.has(p.id)) return p.localDate === today ? { text: "Review today", tone: "due" } : { text: "Review" };
   if (p.state === "scheduled" || p.state === "published" || p.state === "approved") return null;
   if (p.state === "revise") return { text: "With maker" };
   return { text: STATE_LABEL[p.state] };
@@ -92,7 +93,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
         {weekPosts.map((d, i) => {
           const mine = d.posts.filter((p) => !activeBrand || p.brandSlug === activeBrand);
           const f = new Date(`${d.date}T00:00:00Z`);
-          const needs = mine.some((p) => status(p, waiting)?.tone);
+          const needs = mine.some((p) => status(p, waiting, today)?.tone);
           return (
             <a key={d.date} href={`#d-${d.date}`} className={`wd${i === 0 ? " on" : ""}`} aria-label={`${shortDay(d.date)}, ${mine.length} posts`}>
               <small>{f.toLocaleDateString("en-GB", { weekday: "narrow", timeZone: "UTC" })}</small>
@@ -102,7 +103,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
               ) : (
                 <span className="pips">
                   {mine.slice(0, 4).map((p) => {
-                    const st = status(p, waiting);
+                    const st = status(p, waiting, today);
                     return <i key={p.id} className={st?.tone ? "due" : st ? "rev" : undefined} />;
                   })}
                 </span>
@@ -150,7 +151,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
         const isToday = day.date === today;
         const label = relDay(day.date, today);
         const row = ({ p, b }: (typeof posts)[number]) => {
-          const st = status(p, waiting);
+          const st = status(p, waiting, today);
           const dim = waiting.has(p.id) || p.state === "review" || p.state === "revise" || p.state === "held";
           return (
             <Link
@@ -178,7 +179,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
               {live > 0 && <span className="cnt2 num">{live} {live === 1 ? "post" : "posts"}</span>}
             </h3>
             {fold
-              ? foldDay(posts, (x) => foldKey(status(x.p, waiting))).map((g) => (
+              ? foldDay(posts, (x) => foldKey(status(x.p, waiting, today))).map((g) => (
                   <details key={g.key} className={`fold${g.key === "fix" ? " fix" : ""}`}>
                     <summary className="num">
                       <span>

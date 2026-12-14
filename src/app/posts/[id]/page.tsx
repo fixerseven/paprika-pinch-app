@@ -8,10 +8,22 @@ import Icon from "../../ui/Icon";
 import PublishButton from "../../ui/PublishButton";
 import { loadBrandConfig } from "@/lib/brands";
 import { hasConfirm, publishesViaPinch } from "@/lib/publish";
-import { hasYes } from "@/lib/review";
+import { getReviewStack, hasYes } from "@/lib/review";
+import BackLink from "../../ui/BackLink";
 import { todayIn } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
+
+/** History reads as sentences: "Sent back by nath", not "nath: revise". */
+const DID: Record<string, string> = {
+  import: "Imported",
+  approve: "Approved",
+  reject: "Dropped",
+  revise: "Sent back",
+  confirm: "Confirmed for the day",
+  hold: "Put on hold",
+  undo: "Undone",
+};
 
 export default async function PostPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -29,15 +41,16 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
   const canStop = viaPinch && ["approved", "scheduled", "failed"].includes(post.state) && confirmed && !pinchJobs.some((j: any) => j.status === "published");
   const canRetry = viaPinch && post.state === "failed";
   const d = formatDay(post.local_date);
+  const inReview = getReviewStack(db).some((c) => c.id === post.id);
+  const channelNames = [...new Set(channels.map((c: any) => PLATFORM_SHORT[c.platform] ?? c.platform))];
+  // The importer's reason repeats the maker line ("New from ac"), so only show it when it adds something.
+  const reason = post.state_reason && !(post.owner && post.state_reason.includes(post.owner)) ? post.state_reason : null;
 
   const parts = ["feed", "story", "reel"] as const;
 
   return (
     <article className="page post-page" style={{ "--brand": post.brand_colour } as React.CSSProperties}>
-      <Link href="/calendar" className="back">
-        <Icon name="back" />
-        Calendar
-      </Link>
+      <BackLink />
 
       <h1>{post.title}</h1>
       <p className="meta num">
@@ -47,12 +60,11 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
       </p>
       <p className="sub small num" style={{ marginTop: 4 }}>
         {post.external_id}
-        {[...new Set(channels.map((c: any) => c.platform))].length > 0 &&
-          ` · ${[...new Set(channels.map((c: any) => PLATFORM_SHORT[c.platform] ?? c.platform))].join(", ")}`}
+        {channelNames.length > 0 && ` · ${channelNames.join(", ")}`}
         {post.track && <> · {post.track}</>}
         {post.owner && <> · from {post.owner}</>}
       </p>
-      {post.state_reason && <p className="sub small">{post.state_reason}</p>}
+      {reason && <p className="sub small">{reason}</p>}
 
       {post.flags.map((f: { code: string; text: string }, i: number) => (
         <p key={i} className={`flag ${FLAG_TONE[f.code] === "bad" ? "bad" : ""}`} style={FLAG_TONE[f.code] ? undefined : { color: "var(--ink-2)" }}>
@@ -60,6 +72,14 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
           {f.text}
         </p>
       ))}
+
+      {inReview && (
+        <div className="cta-inline">
+          <Link href={`/review?from=${post.id}`} className="pri">
+            Review this post
+          </Link>
+        </div>
+      )}
 
       {parts.map((part) => {
         const items = media.filter((m: any) => m.part === part);
@@ -88,7 +108,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
       <section className="part">
         <h2>Caption{version && versions.length > 1 && <span className="muted"> · version {version.number}</span>}</h2>
         {version?.caption ? <pre className="caption">{version.caption}</pre> : <p className="muted">No caption.</p>}
-        {version?.caption_ref && <p className="muted small">From {version.caption_ref}</p>}
+        {version?.caption_ref && <p className="src">From {version.caption_ref}</p>}
       </section>
 
       {post.notes && (
@@ -105,7 +125,11 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
             <p className="muted small">Approved. You&apos;ll confirm it on the day, {d.weekday} {d.day} {d.month}.</p>
           )}
           {canConfirm && <PublishButton postId={post.id} versionId={post.current_version_id} action="confirm" label={`Confirm for ${post.local_time} today`} />}
-          {confirmed && post.state === "approved" && <p className="muted small">Confirmed. Pinch is sending it to Postiz.</p>}
+          {confirmed && post.state === "approved" && (
+            <p className="muted small">
+              {channels.some((c: any) => c.provider && c.provider !== "postiz") ? `Confirmed. Pinch posts it at ${post.local_time}.` : "Confirmed. Pinch is sending it to Postiz."}
+            </p>
+          )}
           {canRetry && <PublishButton postId={post.id} action="retry" label="Try again" />}
           {canStop && (
             <div style={{ marginTop: 8 }}>
@@ -117,11 +141,12 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
 
       {jobs.length > 0 && (
         <section className="part">
-          <h2>In Postiz</h2>
+          <h2>{jobs.some((j: any) => j.provider && j.provider !== "postiz") ? "Going out" : "In Postiz"}</h2>
           <ul className="plain">
             {jobs.map((j: any) => (
               <li key={j.id}>
-                {j.part}: {j.status}
+                {j.platform ? `${PLATFORM_SHORT[j.platform] ?? j.platform} ` : ""}
+                {j.part}: {j.status === "sending" && j.stage === "prepared" ? "ready, waiting for its time" : j.status === "sending" && j.stage === "preparing" ? "getting ready" : j.status}
                 {j.publish_at && <> for {formatWhen(j.publish_at)}</>}
                 {j.release_url && (
                   <>
@@ -130,7 +155,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
                   </>
                 )}
                 {j.error && <span className="muted small"> · {j.error}</span>}
-                {j.postiz_post_id && <span className="muted small"> · {j.postiz_post_id}</span>}
+                {j.remote_post_id && <span className="muted small"> · {j.remote_post_id}</span>}
               </li>
             ))}
           </ul>
@@ -143,8 +168,10 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
         <ul className="plain">
           {decisions.map((x: any) => (
             <li key={x.id}>
-              {formatWhen(x.created_at)} · {x.actor}: {x.action}
-              {x.comment && <> · {x.comment}</>}
+              {DID[x.action] ?? x.action}
+              {x.actor !== "import" && <> by {x.actor}</>}
+              <span className="muted"> · {formatWhen(x.created_at)}</span>
+              {x.comment && <span style={{ display: "block" }}>{x.action === "import" ? x.comment.replace(/^Imported: /, "") : `“${x.comment}”`}</span>}
             </li>
           ))}
         </ul>

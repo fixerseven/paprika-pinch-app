@@ -4,12 +4,16 @@
  *   npm run import            # every brand whose folder env var is set
  *   npm run import -- andar   # one brand
  */
-import { openDb } from "../src/lib/db";
+import fs from "node:fs";
+import path from "node:path";
+import { loadScriptEnv } from "./env";
+import { dbPath, openDb } from "../src/lib/db";
 import { brandRoot, loadBrandConfig, syncBrands } from "../src/lib/brands";
 import { importBrand } from "../src/lib/import/importer";
 
+loadScriptEnv();
 const only = process.argv.slice(2);
-const db = openDb(process.env.PINCH_DB_PATH || "./data/pinch.db");
+const db = openDb(dbPath());
 const brands = loadBrandConfig();
 syncBrands(db, brands);
 
@@ -19,6 +23,10 @@ for (const brand of brands) {
   const root = brandRoot(brand);
   if (!root) {
     console.log(`${brand.name}: skipped, ${brand.rootEnv} isn't set`);
+    continue;
+  }
+  if (!fs.existsSync(path.resolve(root, brand.queue.csv))) {
+    console.log(`${brand.name}: no queue file; its posts come in through the maker API or the Claude connector only`);
     continue;
   }
   try {
