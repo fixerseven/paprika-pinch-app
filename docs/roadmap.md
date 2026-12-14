@@ -134,4 +134,4 @@ Kept by the project-manager thread from December 14, 2026. One line per PR or ch
 
 - **Dec 14, Andar health.** Pinch shows no Andar posts in any slot from Dec 8 to Dec 28, and six old Andar posts (Nov 26 to Dec 3) still sit in Review as missed. The two clean weeks can't start until Andar has posts queued again: that needs content, not code. Nest (still on the old pipeline) has posts ready through Jan 3.
 - **A8 nightly backup, deploy runbook, changelog, Dependabot.** Code and docs merged; installing the backup LaunchAgent on the Mac mini needs `PINCH_BACKUP_DIR` (a Dropbox folder outside the brand folders) and is done at the next deploy (`docs/deploy.md`).
-
+- **A9 Telegram, ready for the token.** `npm run publish -- alert-test`, a watchdog in the importer for a silent publisher, and the 08:00 morning nudge. Turns on when Nath puts the bot token and chat id in the Mac mini `.env` (steps in the README).

@@ -144,7 +144,9 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.paprika.pinch-publis
 
 **LaunchAgents.** `deploy/launchd/` has all four: the server (`com.paprika.pinch`, `next start` on 127.0.0.1:3100, started directly, not through npm), the importer (every 15 minutes), the publisher (every minute) and the nightly backup (03:30, see [docs/deploy.md](docs/deploy.md), which also covers deploying, rolling back and restoring). `npm run build` also compiles the scripts to `dist/*.mjs`, which the importer and publisher LaunchAgents run with plain `node` (about 50 ms a run instead of about 450 ms through npm and tsx). So after pulling, always `npm ci && npm run build` before restarting them. `npm run import` and `npm run publish` still work from the terminal.
 
-**Keeping an eye on it.** The publisher records a heartbeat each run. The inbox shows a red line when it hasn't run for 5 minutes or hit an error, when a post didn't go out, when a confirmed post hasn't reached Postiz within 10 minutes, or when a post's time passed without a confirm. With `PINCH_TELEGRAM_BOT_TOKEN` and `PINCH_TELEGRAM_CHAT_ID` set, the same problems go to Telegram, once each. The log is `data/publish.log` (it only writes when something happens).
+**Keeping an eye on it.** The publisher records a heartbeat each run. The inbox shows a red line when it hasn't run for 5 minutes or hit an error, when a post didn't go out, when a confirmed post hasn't reached Postiz within 10 minutes, or when a post's time passed without a confirm. With `PINCH_TELEGRAM_BOT_TOKEN` and `PINCH_TELEGRAM_CHAT_ID` set, the same problems go to Telegram, once each. The importer (its own LaunchAgent) also says on Telegram when the publisher itself has gone quiet, which the publisher can't report. Between 08:00 and noon, on a day with posts waiting for their confirm, one morning message gives the count and a link to Today.
+
+Setting up Telegram (once): message @BotFather, `/newbot`, copy the token; send your new bot any message, then open `https://api.telegram.org/bot<token>/getUpdates` and copy `chat.id`. Put both in `~/pinch/.env` as `PINCH_TELEGRAM_BOT_TOKEN` and `PINCH_TELEGRAM_CHAT_ID`, then `npm run publish -- alert-test` sends a test message. The publisher and importer pick the values up on their next run; restart the server too (`launchctl kickstart -k gui/$(id -u)/com.paprika.pinch`). The log is `data/publish.log` (it only writes when something happens).
 
 With no page switched over, the publisher only keeps the status of Pinch's own Postiz posts up to date: it never touches legacy drafts.
 
@@ -166,6 +168,6 @@ npm run dev
 
 1. Foundation: data model, importer, Calendar.
 2. Review stack: swipe to approve, reject, revise with a comment, undo; maker API `POST /api/posts`.
-3. **Day-of confirm and publishing** (this): Today screen, Postiz publisher, status from Postiz. Still to come: the 08:00 Telegram nudge. Then switch Andar over.
+3. **Day-of confirm and publishing** (this): Today screen, Postiz publisher, status from Postiz. The 08:00 Telegram nudge is built and turns on with the Telegram settings. Andar switched over on December 14.
 4. Nest move: Threads channel, a week side by side, then retire the old Nest pieces.
 5. Polish: Health screen, token reminders, Reel sound. (The MCP server arrived early: see Connect Claude.)
