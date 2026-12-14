@@ -86,6 +86,15 @@ This needs Nath, because the Meta app belongs to Nath's Facebook account.
    `instagram_content_publish`, `business_management`.
 3. Settings → Basic: put the App ID and App Secret in `~/pinch/.env` as
    `META_APP_ID` and `META_APP_SECRET`, then restart Pinch.
+   On the same screen, **Data deletion → Data deletion callback URL**:
+   `https://pinch.hellopaprika.com/api/meta/data-deletion`, and in Facebook
+   Login settings, **Deauthorize callback URL**:
+   `https://pinch.hellopaprika.com/api/meta/deauthorize`. When someone removes
+   the app from their Facebook account, Pinch deletes the logins they connected
+   (it remembers which Facebook user connected each channel) and answers Meta
+   with a status page (`/data-deletion?code=…`). A login can also be removed by
+   hand: Inbox → Channels → **Disconnect** (refused while a post is on its way
+   out on that channel).
 4. The app can stay in **Development mode**. Meta gives Standard Access to
    people with a role on the app, which covers Nath's own pages, so no App
    Review or business verification is needed for Andar and Nest.

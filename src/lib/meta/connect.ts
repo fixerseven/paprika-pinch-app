@@ -195,6 +195,14 @@ export function matchChannels(brands: BrandConfig[], pages: MetaPage[]): { match
 export async function connectFromUserToken(db: DB, graph: Graph, brands: BrandConfig[], userToken: string, by: string, now = new Date()) {
   const pages = await listPages(graph, userToken);
   const { matches, notes } = matchChannels(brands, pages);
+  // Who signed in (app-scoped id), so Meta's data-deletion callback can remove exactly their logins.
+  let metaUserId: string | null = null;
+  try {
+    const me = await graph.get("me", { fields: "id" }, userToken);
+    metaUserId = me?.id ? String(me.id) : null;
+  } catch {
+    // Not knowing it only means a deletion callback can't match; disconnecting by hand still works.
+  }
   const connected: string[] = [];
   for (const m of matches) {
     const ch = db.prepare("SELECT id FROM channels WHERE key = ?").get(m.channelKey) as { id: number } | undefined;
@@ -203,7 +211,7 @@ export async function connectFromUserToken(db: DB, graph: Graph, brands: BrandCo
       continue;
     }
     try {
-      saveCredential(db, { channelId: ch.id, accountId: m.accountId, accountName: m.accountName, pageId: m.pageId, token: m.token, scopes: META_SCOPES.join(","), by }, now);
+      saveCredential(db, { channelId: ch.id, accountId: m.accountId, accountName: m.accountName, pageId: m.pageId, token: m.token, scopes: META_SCOPES.join(","), by, metaUserId }, now);
       connected.push(`${m.channelKey} → ${m.platform === "instagram" ? "@" : ""}${m.accountName}`);
     } catch (e) {
       notes.push(`${m.channelKey}: ${(e as Error).message}`);

@@ -34,7 +34,7 @@ export function getCredential(db: DB, channelId: number, provider = "meta"): Cre
 
 export function saveCredential(
   db: DB,
-  c: { channelId: number; provider?: string; accountId: string; accountName: string; pageId: string | null; token: string; tokenExpiresAt?: string | null; scopes?: string | null; by: string },
+  c: { channelId: number; provider?: string; accountId: string; accountName: string; pageId: string | null; token: string; tokenExpiresAt?: string | null; scopes?: string | null; by: string; metaUserId?: string | null },
   now = new Date(),
 ) {
   const provider = c.provider ?? "meta";
@@ -45,12 +45,12 @@ export function saveCredential(
       .get(provider, c.accountId, c.channelId) as { channel_id: number } | undefined;
     if (other) throw new Error(`That account is already connected to another channel (${other.channel_id}); disconnect it there first`);
     db.prepare(
-      `INSERT INTO channel_credentials (channel_id, provider, account_id, account_name, page_id, token_enc, token_expires_at, scopes, connected_by, connected_at, checked_at, problem)
-       VALUES (@channelId, @provider, @accountId, @accountName, @pageId, @tokenEnc, @exp, @scopes, @by, @now, NULL, NULL)
+      `INSERT INTO channel_credentials (channel_id, provider, account_id, account_name, page_id, token_enc, token_expires_at, scopes, connected_by, connected_at, checked_at, problem, meta_user_id)
+       VALUES (@channelId, @provider, @accountId, @accountName, @pageId, @tokenEnc, @exp, @scopes, @by, @now, NULL, NULL, @metaUserId)
        ON CONFLICT (channel_id) DO UPDATE SET provider = excluded.provider, account_id = excluded.account_id,
          account_name = excluded.account_name, page_id = excluded.page_id, token_enc = excluded.token_enc,
          token_expires_at = excluded.token_expires_at, scopes = excluded.scopes, connected_by = excluded.connected_by,
-         connected_at = excluded.connected_at, checked_at = NULL, problem = NULL`,
+         connected_at = excluded.connected_at, checked_at = NULL, problem = NULL, meta_user_id = excluded.meta_user_id`,
     ).run({
       channelId: c.channelId,
       provider,
@@ -61,6 +61,7 @@ export function saveCredential(
       exp: c.tokenExpiresAt ?? null,
       scopes: c.scopes ?? null,
       by: c.by,
+      metaUserId: c.metaUserId ?? null,
       now: now.toISOString(),
     });
     db.prepare("UPDATE channels SET token_expires_at = ? WHERE id = ?").run(c.tokenExpiresAt ?? null, c.channelId);

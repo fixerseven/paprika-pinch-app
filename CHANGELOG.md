@@ -8,6 +8,7 @@ What changed on the Mac mini, newest first. Each deploy gets a tag (`v0.N`) and 
 - Deploy, roll back and restore runbook (`docs/deploy.md`).
 - Telegram: `npm run publish -- alert-test`; the importer reports a silent publisher; a morning nudge (08:00 to noon) when posts wait for today's confirm. All off until `PINCH_TELEGRAM_*` are set.
 - Security headers on every page: no framing by other sites, no type sniffing, same-origin Referer. `cross-spawn` updated (advisory affects Windows only).
+- Channels: **Disconnect** removes a page's login to Pinch's own engine. Meta's data-deletion and deauthorize callbacks (`/api/meta/data-deletion`, `/api/meta/deauthorize`) and a public status page (`/data-deletion`). Migration 008.
 - Dependabot: weekly grouped npm updates, monthly GitHub Actions updates.
 
 ## 0ffa65f (December 14, 2026)

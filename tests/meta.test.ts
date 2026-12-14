@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -629,5 +630,69 @@ describe("review fixes: on its own day", () => {
     await run(at(60 * 24));
     expect(graph.published).toHaveLength(0);
     expect(jobs(id).every((j) => j.status === "cancelled")).toBe(true);
+  });
+});
+
+describe("data deletion", () => {
+  const SECRET = "app-secret-123";
+  const page = (id: string, name: string, ig?: { id: string; username: string }): MetaPage => ({
+    id,
+    name,
+    access_token: `pt-${id}`,
+    tasks: ["CREATE_CONTENT", "MANAGE"],
+    instagram_business_account: ig,
+  });
+  const sign = (payload: object, secret = SECRET) => {
+    const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+    const sig = crypto.createHmac("sha256", secret).update(body).digest("base64url");
+    return `${sig}.${body}`;
+  };
+
+  it("reads Meta's signed_request only with the right secret and algorithm", async () => {
+    const { parseSignedRequest } = await import("@/lib/meta/deletion");
+    expect(parseSignedRequest(sign({ algorithm: "HMAC-SHA256", user_id: "42" }), SECRET)?.user_id).toBe("42");
+    expect(parseSignedRequest(sign({ algorithm: "HMAC-SHA256", user_id: "42" }, "wrong"), SECRET)).toBeNull();
+    expect(parseSignedRequest(sign({ algorithm: "none", user_id: "42" }), SECRET)).toBeNull();
+    expect(parseSignedRequest("garbage", SECRET)).toBeNull();
+    expect(parseSignedRequest(null, SECRET)).toBeNull();
+  });
+
+  it("remembers who connected, and a deletion request removes exactly their logins", async () => {
+    const { forgetMetaUser, deletionStatus } = await import("@/lib/meta/deletion");
+    db.prepare("DELETE FROM channel_credentials").run();
+    const g = new FakeGraph();
+    g.get = async (node: string) =>
+      node === "me/accounts"
+        ? { data: [page(PAGE.andar, "Andar", { id: IG.andar, username: "made.to.andar" })] }
+        : node === "me"
+          ? { id: "fb-user-7" }
+          : {};
+    await connectFromUserToken(db, g, loadBrandConfig(), "user-token", "nath");
+    const other = db.prepare("SELECT COUNT(*) AS n FROM channel_credentials WHERE meta_user_id = 'fb-user-7'").get() as { n: number };
+    expect(other.n).toBe(2);
+
+    expect(forgetMetaUser(db, "someone-else", "data-deletion").removed).toBe(0);
+    const r = forgetMetaUser(db, "fb-user-7", "data-deletion");
+    expect(r.removed).toBe(2);
+    expect(getCredential(db, chanId("andar-facebook"))).toBeNull();
+    expect(deletionStatus(db, r.code)).toMatchObject({ kind: "data-deletion", removed: 2 });
+    expect(deletionStatus(db, "nope")).toBeNull();
+  });
+
+  it("disconnecting by hand deletes the login, but not while a post is on its way out", async () => {
+    const { disconnectChannel } = await import("@/lib/meta/deletion");
+    const id = chanId("andar-facebook");
+    expect(getCredential(db, id)).not.toBeNull();
+    const post = newPost();
+    db.prepare(
+      "INSERT INTO publish_jobs (post_id, channel_id, part, status, source, provider) VALUES (?, ?, 'feed', 'sending', 'pinch', 'meta')",
+    ).run(post.id, id);
+    expect(disconnectChannel(db, "andar-facebook", "nath").error).toMatch(/on its way out/);
+    expect(getCredential(db, id)).not.toBeNull();
+    db.prepare("UPDATE publish_jobs SET status = 'published' WHERE channel_id = ?").run(id);
+    expect(disconnectChannel(db, "andar-facebook", "nath")).toEqual({ removed: true });
+    expect(getCredential(db, id)).toBeNull();
+    expect(disconnectChannel(db, "andar-facebook", "nath")).toEqual({ removed: false });
+    expect(disconnectChannel(db, "no-such", "nath").error).toBe("No such channel");
   });
 });
