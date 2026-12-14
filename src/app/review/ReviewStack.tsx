@@ -350,7 +350,7 @@ export default function ReviewStack({
             <video key={m.id} src={`/api/media/${m.id}`} controls playsInline preload="metadata" />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
-            <img key={m.id} src={`/api/media/${m.id}`} alt={`${PART[m.part]} ${m.position}`} draggable={false} />
+            <img key={m.id} src={`/api/media/${m.id}?w=1080`} alt={`${PART[m.part]} ${m.position}`} draggable={false} />
           )}
         </div>
       </div>

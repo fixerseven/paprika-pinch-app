@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import { brandBySlug, brandRoot, fileInBrand, loadBrandConfig } from "@/lib/brands";
 import { cookies } from "next/headers";
 import { COOKIE, readSession } from "@/lib/auth";
+import { resizedCopy, RESIZE_WIDTHS } from "@/lib/resized";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +63,21 @@ export async function GET(req: Request, { params }: { params: Promise<{ mediaId:
     "Last-Modified": stat.mtime.toUTCString(),
   };
   if (req.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers });
+
+  // ?w=240 or ?w=1080: a smaller WebP copy of a still image, made once and kept on disk.
+  // The originals are full-size exports (often 1 MB or more), far too heavy for a phone list.
+  const w = Number(new URL(req.url).searchParams.get("w"));
+  if (RESIZE_WIDTHS.includes(w) && type.startsWith("image/") && type !== "image/gif") {
+    try {
+      const copy = await resizedCopy(file, w, etag);
+      const body = Readable.toWeb(fs.createReadStream(/*turbopackIgnore: true*/ copy.path)) as ReadableStream;
+      return new Response(body, {
+        headers: { ...headers, "Content-Type": "image/webp", "Content-Length": String(copy.bytes), "Accept-Ranges": "none" },
+      });
+    } catch {
+      // Fall through to the original if the copy can't be made.
+    }
+  }
 
   // Range requests, so videos can seek on a phone.
   const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("range") ?? "");
