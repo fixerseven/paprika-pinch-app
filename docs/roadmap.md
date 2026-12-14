@@ -112,3 +112,16 @@ Long waits start now even though they belong here: C1, C3 and C4 take days to we
 6. **Buy the domain** after a quick name check. Recommended: pinchhq.com.
 
 Blockers that are actions rather than decisions: create the Meta Business app (B5), start Meta Business Verification (C1), make the Telegram bot (A9), billing sign-ups (C4).
+
+## 6. Decisions taken (December 14, 2026)
+
+Nath answered "Do all of these without me" to the six decisions in section 5. They now stand:
+
+1. **Repo private.** Agreed. GitHub settings can't be changed from Claude's cloud session, so Nath flips it (Settings, Danger Zone, Change visibility).
+2. **First page: Andar, through Postiz**, switched once #14, #9, #12 and #8 are deployed.
+3. **Two-clean-weeks rule.** No client or Cloud build work until Andar runs two weeks on Pinch publishing with no wrong, double or missed posts. Sign-ups and paperwork go ahead.
+4. **Merge order** #15 (this file and CI), #14, #9, #12, #8, then deploy. #10 and #13 merge once they carry the one price list; #11 waits for the domain.
+5. **One price list:** Solo $29 (3 channels), Studio $59 (8), Agency $99 (15), extra channel $6 a month. Billing: Polar first, Paddle fallback, PayMongo only if peso prices are added later. `docs/open-source-plan.md` is the doc of record for pricing and billing.
+6. **Domain:** pinchhq.com (available, $12.28 the first year at Namecheap on Dec 14). Nath pays.
+
+**Name check (Dec 14).** No "Pinch" mark is on file in the Philippines (WIPO Global Brand Database, office PH). In software classes elsewhere, the bare word is crowded: in the US, Pinch Med holds PINCH for booking software (classes 9, 42); in the EU and UK, KPN (35, 38, 42) and Emote IVS (9, 35, 38, 42) hold PINCH. Using "Pinch" as a product name in the Philippines looks clear. Registering the bare word abroad would likely be refused, so file a compound or logo mark (for example "Pinch HQ" with the wordmark) at IPOPHL first, after a trademark lawyer's clearance. This is a database screen, not legal advice.
