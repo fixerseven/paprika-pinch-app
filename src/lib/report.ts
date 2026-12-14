@@ -79,7 +79,9 @@ export function publishingReport(db: DB, brands: BrandConfig[], opts: { from?: s
       clean: false,
     };
     const GRACE_MS = 15 * 60_000;
-    for (const p of posts) {
+    // A page on the old pipeline is sent by Postiz/Hermes, not Pinch: Pinch can't
+    // see whether those went out, so count them as planned and judge nothing else.
+    for (const p of r.postsThroughPinch ? posts : []) {
       const past = Date.parse(p.at) + GRACE_MS < now.getTime();
       const confirmed = !!db
         .prepare("SELECT 1 FROM decisions WHERE post_id = ? AND action = 'confirm' AND actor <> 'import' AND undone_at IS NULL LIMIT 1")
@@ -125,7 +127,7 @@ export function publishingReport(db: DB, brands: BrandConfig[], opts: { from?: s
       )
       .all(brow.id, from, to) as { made: string; yes: string }[];
     r.medianHoursToYes = median(waits.map((w) => Math.max(0, (Date.parse(w.yes) - Date.parse(w.made)) / 3600_000)));
-    r.clean = r.planned > 0 && !r.failed.length && !r.missed.length && !r.doublePosts.length && !r.withoutBothYeses.length;
+    r.clean = r.postsThroughPinch && r.planned > 0 && !r.failed.length && !r.missed.length && !r.doublePosts.length && !r.withoutBothYeses.length;
     pages.push(r);
   }
   return { from, to, pages };
@@ -137,6 +139,10 @@ export function reportText(rep: Report): string {
   for (const p of rep.pages) {
     lines.push("");
     lines.push(`${p.name}${p.postsThroughPinch ? "" : " (old pipeline; Pinch only reads)"}`);
+    if (!p.postsThroughPinch) {
+      lines.push(p.planned ? `  ${p.planned} planned. The old pipeline sends these, so Pinch doesn't judge them.` : "  No posts planned in these days.");
+      continue;
+    }
     if (!p.planned) {
       lines.push("  No posts planned in these days.");
       continue;

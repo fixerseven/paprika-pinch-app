@@ -102,4 +102,15 @@ describe("publishing report", () => {
     expect(rep.pages[0]).toMatchObject({ planned: 0, clean: false });
     expect(reportText(rep)).toMatch(/No posts planned in these days/);
   });
+
+  it("doesn't judge a page that still posts through the old pipeline", () => {
+    const a = post("A48", "12:00");
+    approve(a); // never confirmed in Pinch: on the old pipeline that's normal
+    const legacy = brands.map((b) => (b.slug === "andar" ? { ...b, publishing: undefined } : b));
+    const rep = publishingReport(db, legacy, { from: DAY, days: 1, now: NIGHT, brand: "andar" });
+    expect(rep.pages[0]).toMatchObject({ postsThroughPinch: false, planned: 1, notConfirmed: [], undecided: [], clean: false });
+    const text = reportText(rep);
+    expect(text).toMatch(/1 planned\. The old pipeline sends these/);
+    expect(text).not.toMatch(/Not confirmed in time/);
+  });
 });

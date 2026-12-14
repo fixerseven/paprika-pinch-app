@@ -4,6 +4,13 @@ What changed on the Mac mini, newest first. Each deploy gets a tag (`v0.N`) and 
 
 ## Unreleased
 
+- `npm run report`: a page still on the old pipeline shows only how many posts were planned. Pinch can't see whether those went out, so it no longer lists them as "not confirmed".
+
+## 0db892b (December 14, 2026)
+
+Deployed to the Mac mini (backup `data/pinch.db.bak-202612142058`, rollback target f360def). Migration 008 applied; nightly backup installed to a Dropbox folder outside the brand folders, first backup restored as a test (293 posts).
+
+- Faster photos (PR 16). Dependabot: setup-node and checkout v7, Next 16.5.1 and other minor updates.
 - Nightly database backup (`npm run backup`, LaunchAgent `com.paprika.pinch-backup`), a restore drill (`npm run backup -- verify`), and a red line on the inbox when the last backup is more than 36 hours old.
 - Deploy, roll back and restore runbook (`docs/deploy.md`).
 - Telegram: `npm run publish -- alert-test`; the importer reports a silent publisher; a morning nudge (08:00 to noon) when posts wait for today's confirm. All off until `PINCH_TELEGRAM_*` are set.
