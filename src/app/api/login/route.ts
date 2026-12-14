@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { COOKIE, approverName, authEnabled, checkPasscode, makeSession } from "@/lib/auth";
+import { COOKIE, approverName, authEnabled, checkPasscode, devOpen, makeSession, safeNext } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -18,17 +18,12 @@ function go(location: string) {
   return new NextResponse(null, { status: 303, headers: { Location: location } });
 }
 
-function safeNext(v: FormDataEntryValue | null): string {
-  const s = typeof v === "string" ? v : "";
-  return s.startsWith("/") && !s.startsWith("//") ? s : "/review";
-}
-
 export async function POST(req: Request) {
   const form = await req.formData();
   const next = safeNext(form.get("next"));
   const back = (err: string) => go(`/login?next=${encodeURIComponent(next)}&error=${err}`);
 
-  if (!authEnabled()) return go(next);
+  if (!authEnabled()) return devOpen() ? go(next) : back("off");
 
   // Slow down guessing: five wrong tries locks this client out for five minutes.
   const who = req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local";

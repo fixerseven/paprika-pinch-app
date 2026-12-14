@@ -138,6 +138,8 @@ sed "s#__HOME__#$HOME#g" deploy/launchd/com.paprika.pinch-publish.plist > ~/Libr
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.paprika.pinch-publish.plist
 ```
 
+**LaunchAgents.** `deploy/launchd/` has all three: the server (`com.paprika.pinch`, `next start` on 127.0.0.1:3100, started directly, not through npm), the importer (every 15 minutes) and the publisher (every minute). `npm run build` also compiles the scripts to `dist/*.mjs`, which the importer and publisher LaunchAgents run with plain `node` (about 50 ms a run instead of about 450 ms through npm and tsx). So after pulling, always `npm ci && npm run build` before restarting them. `npm run import` and `npm run publish` still work from the terminal.
+
 **Keeping an eye on it.** The publisher records a heartbeat each run. The inbox shows a red line when it hasn't run for 5 minutes or hit an error, when a post didn't go out, when a confirmed post hasn't reached Postiz within 10 minutes, or when a post's time passed without a confirm. With `PINCH_TELEGRAM_BOT_TOKEN` and `PINCH_TELEGRAM_CHAT_ID` set, the same problems go to Telegram, once each. The log is `data/publish.log` (it only writes when something happens).
 
 With no page switched over, the publisher only keeps the status of Pinch's own Postiz posts up to date: it never touches legacy drafts.
