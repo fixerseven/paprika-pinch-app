@@ -4,6 +4,7 @@
  *
  *   npm run publish              # one run (the LaunchAgent does this every minute)
  *   npm run publish -- --dry-run # say what it would send or pull, change nothing
+ *   npm run publish -- alert-test   # send one Telegram message, to check PINCH_TELEGRAM_* work
  *   npm run publish -- check     # check every channel: Postiz ids against Postiz, Meta logins against Meta
  *   npm run publish -- check --draft [brand]
  *                                # also a round-trip per channel that posts nothing: a Postiz DRAFT
@@ -17,14 +18,15 @@ import { loadScriptEnv } from "./env";
 import { dbPath, openDb } from "../src/lib/db";
 import { loadBrandConfig, syncBrands } from "../src/lib/brands";
 import { postizFromEnv } from "../src/lib/postiz";
-import { integrationProblem, publishesViaPinch, runPublisher } from "../src/lib/publish";
+import { awaitingConfirm, integrationProblem, publishesViaPinch, runPublisher } from "../src/lib/publish";
 import { checkMetaChannels, providersFromEnv } from "../src/lib/engine";
 import { graphFromEnv } from "../src/lib/meta/graph";
 import { OutboxFiles } from "../src/lib/mediaPrep";
 import { metaSelfTest } from "../src/lib/meta/selftest";
 import { cleanOutbox } from "../src/lib/outbox";
 import { publishHealth, recordRun } from "../src/lib/health";
-import { sendAlerts, telegramFromEnv } from "../src/lib/alerts";
+import { morningNudge, sendAlerts, telegramFromEnv } from "../src/lib/alerts";
+import { hourIn, todayIn } from "../src/lib/time";
 import { selfTest } from "../src/lib/selftest";
 
 loadScriptEnv();
@@ -112,8 +114,20 @@ async function check(): Promise<boolean> {
   return ok;
 }
 
+async function alertTest(): Promise<number> {
+  const send = telegramFromEnv();
+  if (!send) {
+    console.log("PINCH_TELEGRAM_BOT_TOKEN and PINCH_TELEGRAM_CHAT_ID aren't both set in .env; alerts stay on the inbox only.");
+    return 1;
+  }
+  await send("Pinch: test message. Alerts reach this chat.");
+  console.log("Sent. Check Telegram.");
+  return 0;
+}
+
 async function main() {
   if (args[0] === "check") return (await check()) ? 0 : 1;
+  if (args[0] === "alert-test") return alertTest();
   const db = openDb(dbPath());
   syncBrands(db, brands);
   const providers = providersFromEnv(db, brands);
@@ -142,6 +156,15 @@ async function main() {
           link: base ? (id) => `${base.replace(/\/$/, "")}/posts/${id}` : undefined,
         });
         for (const t of sent) console.log(`ALERT ${t.replace(/\n/g, " ")}`);
+        const tz = brands.find(publishesViaPinch)?.timezone ?? "Asia/Manila";
+        const names = new Map(brands.map((b) => [b.slug, b.name]));
+        const nudge = await morningNudge(
+          db,
+          awaitingConfirm(db, brands).map((w) => ({ ...w, brandName: names.get(w.brandSlug) ?? w.brandSlug })),
+          telegramFromEnv(),
+          { today: todayIn(tz), hour: hourIn(tz), base },
+        );
+        if (nudge) console.log(`NUDGE ${nudge.replace(/\n/g, " ")}`);
       }
     }
     const lines = [...s.pulled, ...s.sent.map((x) => (x.startsWith("POSTED") ? x : `SENT ${x}`)), ...s.wouldSend.map((x) => `WOULD SEND ${x}`), ...s.failed.map((x) => `FAILED ${x}`)];

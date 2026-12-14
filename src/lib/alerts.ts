@@ -50,3 +50,62 @@ export async function sendAlerts(db: DB, issues: HealthIssue[], send: Send | nul
   }
   return sent;
 }
+
+/**
+ * The publisher can't report its own silence, so the importer (its own
+ * LaunchAgent, every 15 minutes) does: once when it goes quiet, again only
+ * after it has run since.
+ */
+export async function watchPublisher(db: DB, issues: HealthIssue[], send: Send | null, now = new Date()) {
+  if (!send) return null;
+  const silent = issues.find((i) => i.code === "publisher-silent");
+  const key = "watchdog.publisher-silent";
+  if (!silent) {
+    db.prepare("DELETE FROM app_status WHERE key = ?").run(key);
+    return null;
+  }
+  if (db.prepare("SELECT 1 FROM app_status WHERE key = ?").get(key)) return null;
+  const text = `Pinch: ${silent.text}. Confirmed posts won't go out until it runs again.`;
+  try {
+    await send(text);
+    db.prepare("INSERT INTO app_status (key, value, updated_at) VALUES (?, 'sent', ?)").run(key, now.toISOString());
+    return text;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The morning nudge: between 08:00 and noon on a day with posts waiting for
+ * their day-of confirm, one message with the count and a link to Today. Once a day.
+ */
+export async function morningNudge(
+  db: DB,
+  waiting: { localDate: string; localTime: string; brandName: string }[],
+  send: Send | null,
+  opts: { today: string; hour: number; base?: string; now?: Date; at?: number },
+) {
+  const at = opts.at ?? 8;
+  if (!send || opts.hour < at || opts.hour >= at + 4) return null;
+  const key = `nudge.${opts.today}`;
+  if (db.prepare("SELECT 1 FROM app_status WHERE key = ?").get(key)) return null;
+  db.prepare("DELETE FROM app_status WHERE key LIKE 'nudge.%'").run();
+  const todays = waiting.filter((w) => w.localDate === opts.today);
+  const mark = () =>
+    db.prepare("INSERT INTO app_status (key, value, updated_at) VALUES (?, ?, ?)").run(key, String(todays.length), (opts.now ?? new Date()).toISOString());
+  if (!todays.length) {
+    mark();
+    return null;
+  }
+  const list = todays.map((w) => `${w.localTime} ${w.brandName}`).join(", ");
+  const text =
+    `Pinch: ${todays.length} ${todays.length === 1 ? "post goes" : "posts go"} out today and ${todays.length === 1 ? "needs" : "need"} your confirm (${list}).` +
+    (opts.base ? `\n${opts.base.replace(/\/$/, "")}/today` : "");
+  try {
+    await send(text);
+    mark();
+    return text;
+  } catch {
+    return null; // Try again next run.
+  }
+}

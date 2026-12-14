@@ -10,6 +10,8 @@ import { loadScriptEnv } from "./env";
 import { dbPath, openDb } from "../src/lib/db";
 import { brandRoot, loadBrandConfig, syncBrands } from "../src/lib/brands";
 import { importBrand } from "../src/lib/import/importer";
+import { publishHealth } from "../src/lib/health";
+import { telegramFromEnv, watchPublisher } from "../src/lib/alerts";
 
 loadScriptEnv();
 const only = process.argv.slice(2);
@@ -42,5 +44,8 @@ for (const brand of brands) {
     console.error(`${brand.name}: import failed: ${(e as Error).message}`);
   }
 }
+// The publisher can't report its own silence; this job runs on its own LaunchAgent, so it can.
+const warned = await watchPublisher(db, publishHealth(db, brands), telegramFromEnv());
+if (warned) console.log(`ALERT ${warned}`);
 db.close();
 process.exit(failed ? 1 : 0);

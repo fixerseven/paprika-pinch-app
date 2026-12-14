@@ -108,3 +108,45 @@ describe("self-test", () => {
     expect(deleted).toEqual(["d1", "d2"]);
   });
 });
+
+describe("watchdog and morning nudge", () => {
+  it("the importer says once when the publisher goes quiet, and again only after it ran", async () => {
+    const { watchPublisher } = await import("@/lib/alerts");
+    const sent: string[] = [];
+    const send = async (t: string) => void sent.push(t);
+    recordRun(db, { ok: true }, NOW);
+    await watchPublisher(db, publishHealth(db, brands, later(2)), send, later(2));
+    expect(sent).toEqual([]);
+    await watchPublisher(db, publishHealth(db, brands, later(10)), send, later(10));
+    await watchPublisher(db, publishHealth(db, brands, later(25)), send, later(25));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatch(/hasn't run since 01:00 UTC\. Confirmed posts won't go out/);
+    recordRun(db, { ok: true }, later(30));
+    await watchPublisher(db, publishHealth(db, brands, later(31)), send, later(31));
+    await watchPublisher(db, publishHealth(db, brands, later(45)), send, later(45));
+    expect(sent).toHaveLength(2);
+  });
+
+  it("nudges once between 08:00 and noon when posts wait for today's confirm", async () => {
+    const { morningNudge } = await import("@/lib/alerts");
+    const sent: string[] = [];
+    const send = async (t: string) => void sent.push(t);
+    const waiting = [
+      { localDate: "2026-11-20", localTime: "12:00", brandName: "Andar" },
+      { localDate: "2026-11-20", localTime: "19:00", brandName: "Andar" },
+    ];
+    const day = { today: "2026-11-20", base: "https://pinch/" };
+    expect(await morningNudge(db, waiting, send, { ...day, hour: 7 })).toBeNull();
+    expect(await morningNudge(db, waiting, send, { ...day, hour: 8 })).toBe(
+      "Pinch: 2 posts go out today and need your confirm (12:00 Andar, 19:00 Andar).\nhttps://pinch/today",
+    );
+    expect(await morningNudge(db, waiting, send, { ...day, hour: 9 })).toBeNull();
+    expect(sent).toHaveLength(1);
+    // Next day: nothing waiting, nothing sent, and not again that day.
+    expect(await morningNudge(db, [], send, { today: "2026-11-21", hour: 8 })).toBeNull();
+    expect(await morningNudge(db, waiting.map((w) => ({ ...w, localDate: "2026-11-21" })), send, { today: "2026-11-21", hour: 9 })).toBeNull();
+    // Too late in the day to nudge.
+    expect(await morningNudge(db, waiting.map((w) => ({ ...w, localDate: "2026-11-22" })), send, { today: "2026-11-22", hour: 15 })).toBeNull();
+    expect(sent).toHaveLength(1);
+  });
+});
