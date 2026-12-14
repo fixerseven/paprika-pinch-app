@@ -97,7 +97,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
                   <video key={m.id} src={`/api/media/${m.id}`} controls playsInline preload="metadata" />
                 ) : (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img key={m.id} src={`/api/media/${m.id}`} alt={`${part} ${m.position}`} loading="lazy" />
+                  <img key={m.id} src={`/api/media/${m.id}?w=1080`} alt={`${part} ${m.position}`} loading="lazy" />
                 ),
               )}
             </div>

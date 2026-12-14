@@ -55,7 +55,7 @@ export default async function Today() {
               <Link href={`/posts/${post.id}`} className="row" style={{ padding: 0, borderTop: "none", "--brand": post.brand_colour } as React.CSSProperties}>
                 {thumb ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img className="th" src={`/api/media/${thumb.id}`} alt="" loading="lazy" />
+                  <img className="th" src={`/api/media/${thumb.id}?w=240`} alt="" loading="lazy" />
                 ) : (
                   <span className="th" aria-hidden />
                 )}

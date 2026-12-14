@@ -122,7 +122,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
                       <Link href={`/review?from=${c.id}`} className="row" style={{ "--brand": c.brandColour } as React.CSSProperties}>
                         {thumb ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img className="th" src={`/api/media/${thumb.id}`} alt="" loading="lazy" />
+                          <img className="th" src={`/api/media/${thumb.id}?w=240`} alt="" loading="lazy" />
                         ) : (
                           <span className="th" aria-hidden />
                         )}
