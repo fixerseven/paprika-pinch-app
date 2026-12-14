@@ -34,7 +34,7 @@ export function recordRun(db: DB, outcome: { ok: boolean; error?: string }, now 
 }
 
 export interface HealthIssue {
-  code: "publisher-silent" | "publisher-error" | "post-failed" | "post-stuck" | "post-missed" | "channel-broken";
+  code: "publisher-silent" | "publisher-error" | "backup-stale" | "post-failed" | "post-stuck" | "post-missed" | "channel-broken";
   text: string;
   postId?: number;
   channelKey?: string;
@@ -45,8 +45,14 @@ const SILENT_MS = 5 * 60_000;
 /** A confirmed post should reach Postiz on the next run (or, on Pinch's own engine, go out at its slot); after this long, say so. */
 const STUCK_MS = 10 * 60_000;
 
+/** Once nightly backups have run on this machine, say so when the last good one is more than a day and a half old. */
+const BACKUP_STALE_MS = 36 * 3600_000;
+
 export function publishHealth(db: DB, brands: BrandConfig[], now = new Date()): HealthIssue[] {
   const issues: HealthIssue[] = [];
+  const backup = getStatus(db, "backup.last_ok");
+  if (backup && now.getTime() - Date.parse(backup.value) > BACKUP_STALE_MS)
+    issues.push({ code: "backup-stale", text: `The nightly backup hasn't worked since ${backup.value.slice(0, 10)}` });
   const pinch = brands.filter(publishesViaPinch).map((b) => b.slug);
   const liveJobs = (
     db.prepare("SELECT COUNT(*) AS n FROM publish_jobs WHERE source = 'pinch' AND status IN ('scheduled','sending')").get() as { n: number }

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Pinch's nightly database backup, on the Mac mini only, at 03:30 local time.
+  Copies data/pinch.db (online, the app keeps running), checks the copy, gzips
+  it into PINCH_BACKUP_DIR (set in ~/pinch/.env) and keeps 30 days.
+  Runs the precompiled dist/backup.mjs (made by `npm run build`).
+  Install (after `npm run build`):
+    sed "s#__HOME__#$HOME#g" deploy/launchd/com.paprika.pinch-backup.plist > ~/Library/LaunchAgents/com.paprika.pinch-backup.plist
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.paprika.pinch-backup.plist
+  Run it once now: launchctl kickstart gui/$(id -u)/com.paprika.pinch-backup
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.paprika.pinch-backup</string>
+  <key>WorkingDirectory</key>
+  <string>__HOME__/pinch</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>exec node dist/backup.mjs</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>3</integer>
+    <key>Minute</key>
+    <integer>30</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>__HOME__/pinch/data/backup.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/pinch/data/backup.log</string>
+</dict>
+</plist>
