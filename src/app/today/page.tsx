@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * The day-of confirm. Each post here already has Nath's yes on its content;
- * this is the second yes, on the day, that sends it to Postiz.
+ * this is the second yes, on the day, that lets it go out.
  */
 export default async function Today() {
   await requireApprover("/today");
@@ -32,7 +32,7 @@ export default async function Today() {
       </header>
       {posts.length > 0 && (
         <p className="sub" style={{ margin: "0 24px 8px" }}>
-          You approved these. Confirm and Pinch sends them to Postiz for their time.
+          You approved these. Confirm and they go out at their time.
         </p>
       )}
       <ul className="rows">

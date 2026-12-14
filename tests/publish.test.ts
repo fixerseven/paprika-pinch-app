@@ -81,7 +81,7 @@ const versionOf = (id: number) => (db.prepare("SELECT current_version_id AS v FR
 const stateOf = (id: number) => (db.prepare("SELECT state FROM posts WHERE id = ?").get(id) as any).state as string;
 const approve = (id: number) => decide(db, id, "approve", { actor: "nath", versionId: versionOf(id), now: NOW });
 const confirm = (id: number, now = NOW) => confirmPost(db, id, { actor: "nath", versionId: versionOf(id), brands, now });
-const run = (now = later(1), dryRun = false) => runPublisher(db, api, { brands, now, dryRun });
+const run = (now = later(1), dryRun = false) => runPublisher(db, { postiz: api }, { brands, now, dryRun });
 
 beforeEach(() => {
   process.env.PINCH_ANDAR_ROOT = path.join(FIX, "andar");

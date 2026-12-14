@@ -105,7 +105,11 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
             <p className="muted small">Approved. You&apos;ll confirm it on the day, {d.weekday} {d.day} {d.month}.</p>
           )}
           {canConfirm && <PublishButton postId={post.id} versionId={post.current_version_id} action="confirm" label={`Confirm for ${post.local_time} today`} />}
-          {confirmed && post.state === "approved" && <p className="muted small">Confirmed. Pinch is sending it to Postiz.</p>}
+          {confirmed && post.state === "approved" && (
+            <p className="muted small">
+              {channels.some((c: any) => c.provider && c.provider !== "postiz") ? `Confirmed. Pinch posts it at ${post.local_time}.` : "Confirmed. Pinch is sending it to Postiz."}
+            </p>
+          )}
           {canRetry && <PublishButton postId={post.id} action="retry" label="Try again" />}
           {canStop && (
             <div style={{ marginTop: 8 }}>
@@ -117,11 +121,12 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
 
       {jobs.length > 0 && (
         <section className="part">
-          <h2>In Postiz</h2>
+          <h2>{jobs.some((j: any) => j.provider && j.provider !== "postiz") ? "Going out" : "In Postiz"}</h2>
           <ul className="plain">
             {jobs.map((j: any) => (
               <li key={j.id}>
-                {j.part}: {j.status}
+                {j.platform ? `${PLATFORM_SHORT[j.platform] ?? j.platform} ` : ""}
+                {j.part}: {j.status === "sending" && j.stage === "prepared" ? "ready, waiting for its time" : j.status === "sending" && j.stage === "preparing" ? "getting ready" : j.status}
                 {j.publish_at && <> for {formatWhen(j.publish_at)}</>}
                 {j.release_url && (
                   <>
@@ -130,7 +135,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
                   </>
                 )}
                 {j.error && <span className="muted small"> · {j.error}</span>}
-                {j.postiz_post_id && <span className="muted small"> · {j.postiz_post_id}</span>}
+                {j.remote_post_id && <span className="muted small"> · {j.remote_post_id}</span>}
               </li>
             ))}
           </ul>
