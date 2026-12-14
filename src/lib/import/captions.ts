@@ -43,7 +43,3 @@ function cleanCaption(lines: string[]): string {
 
 /** Words the old scripts refused in a caption: the post isn't final while they're there. */
 export const UNFINISHED_MARKERS = ["⚑", "[PRICE", "[OFFER", "TBD", "*Note", "*Add", "(Same fine print"];
-
-export function unfinishedMarkers(caption: string): string[] {
-  return UNFINISHED_MARKERS.filter((m) => caption.includes(m));
-}

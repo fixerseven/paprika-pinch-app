@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getDb } from "@/lib/db";
-import { COOKIE, readSession } from "@/lib/auth";
+import { COOKIE, readSession, sameOrigin } from "@/lib/auth";
 import { DecisionError, decide, type ReviewAction } from "@/lib/review";
 
 export const dynamic = "force-dynamic";
@@ -13,10 +13,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const actor = readSession((await cookies()).get(COOKIE)?.value);
   if (!actor) return NextResponse.json({ error: "Sign in first" }, { status: 401 });
   // Same-origin only, so another site can't make a signed-in phone approve something.
-  // Behind `tailscale serve`, compare with the host the phone actually used.
-  const origin = req.headers.get("origin");
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-  if (origin && new URL(origin).host !== host)
+  if (!sameOrigin(req))
     return NextResponse.json({ error: "Cross-site request refused" }, { status: 403 });
 
   const { id } = await params;

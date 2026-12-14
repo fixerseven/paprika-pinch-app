@@ -288,6 +288,8 @@ export default function ReviewStack({
     opacity: fly ? 0 : 1,
     transition: drag.active && !leaving ? "none" : undefined,
   };
+  const tray = Math.min(1, Math.abs(drag.x) / THRESHOLD);
+  const armed = Math.abs(drag.x) > THRESHOLD && !leaving;
   const when = `${relDay(top.localDate, today)}, ${top.localTime}${top.missed ? " · slot passed" : ""}`;
   const samePage = order.filter((o) => o.brandSlug === top.brandSlug);
   const pos = samePage.findIndex((o) => o.id === top.id) + 1;
@@ -333,7 +335,15 @@ export default function ReviewStack({
         onPointerCancel={onUp}
         aria-label={`${top.externalId} ${top.title}`}
       >
-        <div className={`card${entering ? " in" : ""}`} style={cardStyle}>
+        <div className="tray" aria-hidden>
+          <span className="yes" style={{ opacity: drag.x > 0 ? tray : 0 }}>
+            Approve
+          </span>
+          <span className="back" style={{ opacity: drag.x < 0 ? tray : 0 }}>
+            Send back
+          </span>
+        </div>
+        <div className={`card${entering ? " in" : ""}${armed ? ` armed${drag.x < 0 ? " left" : ""}` : ""}`} style={cardStyle}>
           {!m ? (
             <div className="nomedia">No image yet</div>
           ) : m.kind === "video" ? (
@@ -369,6 +379,12 @@ export default function ReviewStack({
           {error} <button onClick={() => location.reload()}>Reload</button>
         </p>
       )}
+      {top.state === "held" && (
+        <p className="held">
+          <b>On hold</b>
+          {top.stateReason ? `: ${top.stateReason}` : ""}
+        </p>
+      )}
       {loud.map((f, i) => (
         <p key={i} className={`flag ${f.tone === "bad" ? "bad" : ""}`}>
           <Icon name="warn" />
@@ -402,7 +418,7 @@ export default function ReviewStack({
           <div className="grab" />
           <h3>{top.title}</h3>
           <dl className="det num">
-          <dt>Posts to</dt>
+            <dt>Posts to</dt>
           <dd>{channels.join(", ") || "No channels"}</dd>
           <dt>Post</dt>
           <dd>
@@ -415,23 +431,17 @@ export default function ReviewStack({
               <dd>Ready in the old queue, needs your yes here</dd>
             </>
           )}
-          {top.state === "held" && top.stateReason && (
-            <>
-              <dt>On hold</dt>
-              <dd>{top.stateReason}</dd>
-            </>
-          )}
           {quiet.map((f, i) => (
             <span key={i} style={{ display: "contents" }}>
               <dt>Note</dt>
               <dd>{f.text}</dd>
             </span>
           ))}
-            <dt />
-            <dd>
-              <Link href={`/posts/${top.id}`}>Open full post</Link>
-            </dd>
           </dl>
+          <Link className="opt" href={`/posts/${top.id}`}>
+            <b>Open full post</b>
+            <span>Every file, the full caption and the history</span>
+          </Link>
           <button className="opt" onClick={later} disabled={cards.length < 2}>
             <b>Later</b>
             <span>Move to the back of the pile</span>

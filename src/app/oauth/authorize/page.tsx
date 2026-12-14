@@ -22,6 +22,9 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
       <div className="login">
         <h1>Can&apos;t connect</h1>
         <p className="sub">{r.show}</p>
+        <a href="/" className="sec">
+          Go to Pinch
+        </a>
       </div>
     );
   }
@@ -40,10 +43,10 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
       {[...q.entries()].map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
-      <button type="submit" name="decision" value="allow">
+      <button type="submit" name="decision" value="allow" className="pri">
         Allow
       </button>
-      <button type="submit" name="decision" value="deny" style={{ background: "transparent", color: "inherit", marginTop: 8 }}>
+      <button type="submit" name="decision" value="deny" className="sec">
         Not now
       </button>
     </form>
