@@ -16,12 +16,13 @@ const ERRORS: Record<string, string> = {
   declined: "Facebook sign-in was cancelled. Nothing changed.",
   state: "That sign-in link expired or came from somewhere else. Try again from this screen.",
   failed: "Facebook sign-in didn't finish. Nothing changed.",
+  busy: "A post is on its way out on that channel. Stop it first, or wait until it's out, then disconnect.",
 };
 
 /** Which engine posts for each channel, whether Pinch's own engine is connected, and the last check. */
-export default async function Channels({ searchParams }: { searchParams: Promise<{ error?: string; connected?: string }> }) {
+export default async function Channels({ searchParams }: { searchParams: Promise<{ error?: string; connected?: string; disconnected?: string }> }) {
   await requireApprover("/channels");
-  const { error, connected } = await searchParams;
+  const { error, connected, disconnected } = await searchParams;
   const db = getDb();
   const brands = loadBrandConfig();
   syncBrands(db, brands);
@@ -50,6 +51,11 @@ export default async function Channels({ searchParams }: { searchParams: Promise
       </header>
 
       {error && <p className="sub small" style={{ margin: "0 24px 12px" }}>{ERRORS[error] ?? "Something went wrong."}</p>}
+      {disconnected && (
+        <p className="sub small" style={{ margin: "0 24px 12px" }}>
+          Disconnected {disconnected}. Pinch deleted its login; nothing posts there through Pinch&apos;s own engine until you connect it again.
+        </p>
+      )}
       {connected && lastConnect && (
         <section className="part" style={{ margin: "0 24px 12px" }}>
           <ul className="plain">
@@ -91,6 +97,15 @@ export default async function Channels({ searchParams }: { searchParams: Promise
                         ? `Connected to Pinch as ${c.platform === "instagram" ? "@" : ""}${r.account_name}`
                         : "Not connected to Pinch yet"}
                       {r?.checked_at && ` · checked ${formatWhen(r.checked_at)}: ${r.problem ?? "ok"}`}
+                      {r?.account_name && (
+                        <form method="post" action="/api/meta/disconnect" style={{ display: "inline" }}>
+                          <input type="hidden" name="channel" value={c.key} />
+                          {" · "}
+                          <button type="submit" className="link small">
+                            Disconnect
+                          </button>
+                        </form>
+                      )}
                     </div>
                   )}
                 </li>

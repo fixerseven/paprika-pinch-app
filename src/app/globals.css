@@ -60,6 +60,8 @@ code { background: var(--soft); padding: 1px 6px; border-radius: 6px; font-size:
 .sub { color: var(--ink-2); margin: 0; }
 .muted { color: var(--ink-3); }
 .small { font-size: 13px; }
+/* A quiet text button (Disconnect on Channels): looks like a link, still a form POST. */
+button.link { background: none; border: 0; padding: 0; font: inherit; color: var(--ink-2); text-decoration: underline; cursor: pointer; }
 .bd { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--brand, var(--ink-3)); flex: none; }
 
 /* page shell */
