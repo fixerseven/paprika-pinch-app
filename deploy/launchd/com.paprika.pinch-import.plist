@@ -15,6 +15,9 @@
   <string>com.paprika.pinch-import</string>
   <key>WorkingDirectory</key>
   <string>__HOME__/pinch</string>
+  <!-- Background: the import and the photo copies it makes give way to the web server. -->
+  <key>ProcessType</key>
+  <string>Background</string>
   <key>ProgramArguments</key>
   <array>
     <string>/bin/zsh</string>

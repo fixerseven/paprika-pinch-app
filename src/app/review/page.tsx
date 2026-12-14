@@ -5,6 +5,7 @@ import { listBrands } from "@/lib/queries";
 import { pageRules } from "@/lib/brands";
 import { MANY_PAGES, orderByPage } from "@/lib/pages";
 import { todayIn } from "@/lib/time";
+import { tagMedia } from "@/lib/mediaStamp";
 import ReviewStack from "./ReviewStack";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +30,7 @@ export default async function ReviewPage({
   // Opening a row from the inbox starts the pile at that post; the rest follow in order.
   const at = cards.findIndex((c) => String(c.id) === from);
   if (at > 0) cards = [...cards.slice(at), ...cards.slice(0, at)];
+  tagMedia(db, cards.map((c) => c.media));
   return (
     <ReviewStack
       key={`${brand ?? ""}-${held ?? ""}-${from ?? ""}`}

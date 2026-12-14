@@ -6,6 +6,8 @@ import { requireApprover } from "@/lib/session";
 import { awaitingConfirm } from "@/lib/publish";
 import { loudFlags } from "@/lib/labels";
 import Icon from "../ui/Icon";
+import { tagMedia } from "@/lib/mediaStamp";
+import { mediaSrc } from "@/lib/mediaSrc";
 import PublishButton from "../ui/PublishButton";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +22,7 @@ export default async function Today() {
   const posts = awaitingConfirm(db, loadBrandConfig())
     .map((p) => getPost(db, p.id)!)
     .filter(Boolean);
+  tagMedia(db, posts.map((p) => p.media as { id: number; v?: string }[]));
 
   return (
     <div className="page">
@@ -55,7 +58,7 @@ export default async function Today() {
               <Link href={`/posts/${post.id}`} className="row" style={{ padding: 0, borderTop: "none", "--brand": post.brand_colour } as React.CSSProperties}>
                 {thumb ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img className="th" src={`/api/media/${thumb.id}?w=240`} alt="" loading="lazy" />
+                  <img className="th" src={mediaSrc(thumb, 240)} alt="" loading="lazy" />
                 ) : (
                   <span className="th" aria-hidden />
                 )}

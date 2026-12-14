@@ -7,6 +7,7 @@ import { PLATFORM_SHORT, loudFlags } from "@/lib/labels";
 import { groupByPage, relDay } from "@/lib/pages";
 import Icon from "../ui/Icon";
 import PageTile from "../ui/PageTile";
+import { mediaSrc } from "@/lib/mediaSrc";
 
 type Act = "approve" | "reject" | "revise";
 const LABEL: Record<Act, string> = { approve: "Approved", reject: "Dropped", revise: "Sent back" };
@@ -64,6 +65,23 @@ export default function ReviewStack({
 
   const top = cards[0];
 
+  // Fetch ahead: every photo of this post, and the first photo of the next three,
+  // so the next card is already on the phone when this one is decided.
+  const warmed = useRef(new Set<string>());
+  useEffect(() => {
+    const urls = [
+      ...(cards[0]?.media ?? []).filter((x) => x.kind === "image").map((x) => cardSrc(x)),
+      ...cards.slice(1, 4).flatMap((c) => c.media.filter((x) => x.kind === "image").slice(0, 1).map((x) => cardSrc(x))),
+    ];
+    for (const u of urls) {
+      if (warmed.current.has(u)) continue;
+      warmed.current.add(u);
+      const img = new Image();
+      img.decoding = "async";
+      img.src = u;
+    }
+  }, [cards]);
+
   useEffect(() => {
     if (!undo) return;
     const t = setTimeout(() => setUndo(null), Math.max(0, undo.until - Date.now()));
@@ -79,35 +97,57 @@ export default function ReviewStack({
     setTimeout(() => setEntering(false), 300);
   }, []);
 
+  // The last decision still on its way to the server; Undo waits for it.
+  const inFlight = useRef<Promise<unknown> | null>(null);
+
+  /**
+   * Decisions are optimistic: the card leaves at once and the next post is already
+   * on screen while the server records it. If the server refuses, the card comes
+   * back to the top with the reason, so nothing is ever lost silently.
+   */
   const decide = useCallback(
-    async (act: Act, comment?: string) => {
+    (act: Act, comment?: string) => {
       if (!top || busy) return;
+      const card = top;
       setBusy(true);
       setError(null);
       setSheet(null);
       setLeaving(act);
-      try {
-        await send(top.id, { action: act, versionId: top.versionId, comment: comment ?? null });
-        setTimeout(() => {
-          next((cs) => {
-            const rest = cs.slice(1);
-            if (paged && rest[0] && rest[0].brandSlug !== top.brandSlug) setHand({ from: top.brandSlug, to: rest[0].brandSlug });
-            return rest;
-          });
-          setLog((l) => ({ ...l, [top.brandSlug]: { ...l[top.brandSlug], [act]: (l[top.brandSlug]?.[act] ?? 0) + 1 } }));
+      let failed = false;
+      let gone = false;
+      const req = send(card.id, { action: act, versionId: card.versionId, comment: comment ?? null });
+      inFlight.current = req.catch(() => {});
+      req.catch((e) => {
+        failed = true;
+        const why = `${card.externalId} wasn't ${LOG[act]}: ${(e as Error).message}`;
+        if (comment) setNote(comment);
+        setError(why);
+        if (!gone) {
           setLeaving(null);
-          setNote("");
-          setUndo({ card: top, act, until: Date.now() + 10_000 });
-        }, 220);
-      } catch (e) {
+          setDrag({ x: 0, active: false });
+          return;
+        }
+        setUndo((u) => (u?.card.id === card.id ? null : u));
+        setLog((l) => ({ ...l, [card.brandSlug]: { ...l[card.brandSlug], [act]: Math.max(0, (l[card.brandSlug]?.[act] ?? 1) - 1) } }));
+        setHand(null);
+        next((cs) => (cs.some((c) => c.id === card.id) ? cs : [card, ...cs]));
+      });
+      setTimeout(() => {
+        setBusy(false);
+        if (failed) return;
+        gone = true;
+        next((cs) => {
+          const rest = cs.filter((c) => c.id !== card.id);
+          if (paged && rest[0] && rest[0].brandSlug !== card.brandSlug) setHand({ from: card.brandSlug, to: rest[0].brandSlug });
+          return rest;
+        });
+        setLog((l) => ({ ...l, [card.brandSlug]: { ...l[card.brandSlug], [act]: (l[card.brandSlug]?.[act] ?? 0) + 1 } }));
         setLeaving(null);
-        setDrag({ x: 0, active: false });
-        setError((e as Error).message);
-      } finally {
-        setTimeout(() => setBusy(false), 240);
-      }
+        setNote("");
+        setUndo({ card, act, until: Date.now() + 10_000 });
+      }, 220);
     },
-    [top, busy, next],
+    [top, busy, next, paged],
   );
 
   const later = useCallback(() => {
@@ -131,6 +171,7 @@ export default function ReviewStack({
   const doUndo = useCallback(async () => {
     if (!undo) return;
     try {
+      await inFlight.current;
       await send(undo.card.id, { action: "undo" });
       next((cs) => [undo.card, ...cs]);
       setHand(null);
@@ -347,10 +388,9 @@ export default function ReviewStack({
           {!m ? (
             <div className="nomedia">No image yet</div>
           ) : m.kind === "video" ? (
-            <video key={m.id} src={`/api/media/${m.id}`} controls playsInline preload="metadata" />
+            <video key={m.id} src={mediaSrc(m)} controls playsInline preload="metadata" />
           ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img key={m.id} src={`/api/media/${m.id}?w=1080`} alt={`${PART[m.part]} ${m.position}`} draggable={false} />
+            <CardImage key={m.id} src={cardSrc(m)} alt={`${PART[m.part]} ${m.position}`} />
           )}
         </div>
       </div>
@@ -492,6 +532,30 @@ export default function ReviewStack({
         </form>
       )}
     </div>
+  );
+}
+
+const cardSrc = (m: { id: number; v?: string }) => mediaSrc(m, 1080);
+
+/** The post's photo. Until it arrives, a soft frame of the same shape holds its place. */
+function CardImage({ src, alt }: { src: string; alt: string }) {
+  const [ready, setReady] = useState(false);
+  return (
+    <>
+      {!ready && <span className="slot" aria-hidden />}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        ref={(el) => {
+          if (el?.complete && el.naturalWidth) setReady(true);
+        }}
+        className={ready ? undefined : "loading"}
+        src={src}
+        alt={alt}
+        draggable={false}
+        onLoad={() => setReady(true)}
+        onError={() => setReady(true)}
+      />
+    </>
   );
 }
 

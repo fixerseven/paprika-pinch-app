@@ -12,6 +12,7 @@ import { brandRoot, loadBrandConfig, syncBrands } from "../src/lib/brands";
 import { importBrand } from "../src/lib/import/importer";
 import { publishHealth } from "../src/lib/health";
 import { telegramFromEnv, watchPublisher } from "../src/lib/alerts";
+import { warmResized } from "../src/lib/resized";
 
 loadScriptEnv();
 const only = process.argv.slice(2);
@@ -43,6 +44,13 @@ for (const brand of brands) {
     failed = true;
     console.error(`${brand.name}: import failed: ${(e as Error).message}`);
   }
+}
+// Small copies of new photos, made now so nobody waits for them on the phone.
+try {
+  const w = await warmResized(db, brands);
+  if (w.made || w.failed) console.log(`Photos: ${w.made} small copies made${w.failed ? `, ${w.failed} failed` : ""}`);
+} catch (e) {
+  console.error(`Photos: couldn't make small copies: ${(e as Error).message}`);
 }
 // The publisher can't report its own silence; this job runs on its own LaunchAgent, so it can.
 const warned = await watchPublisher(db, publishHealth(db, brands), telegramFromEnv());
