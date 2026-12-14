@@ -142,4 +142,5 @@ Kept by the project-manager thread from December 14, 2026. One line per PR or ch
 - **C6 brand guide and C11 help page, drafts.** `docs/brand-guide.md` (promise, name, wordmark and icon rules, Saffron tokens, voice, the words we use, UI rules that are part of the brand, a brief for the final logo) and `docs/help.md` (approve, confirm, stop, try again, channels, makers, Claude). The final logo and the help page going live wait on Nath and the domain.
 - **B4 weekly read-out, tooling.** `npm run report` and the connector's `publishing_report` tool give the two-clean-weeks verdict per page, so the weekly read-out can come straight from Pinch (and from a Claude chat, once deployed) instead of being pieced together.
 - **Uptime check outside the Mac mini.** Public `/api/health` (no post data) and a Cloudflare Worker (`deploy/uptime/`, 5-minute cron, one Telegram message per outage). Deploys in a few commands once the Telegram bot token exists.
+- **B2 and B7 switch-over runbook.** `docs/switch-over.md`: the Andar switch written as steps for Nest and Paprika (find old jobs, back up, check, turn old path off, switch, watch, switch back) and where each page stands.
 
