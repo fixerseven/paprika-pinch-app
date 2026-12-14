@@ -25,7 +25,7 @@ export function telegramFromEnv(env: NodeJS.ProcessEnv = process.env): Send | nu
   };
 }
 
-const keyOf = (i: HealthIssue) => `alert.${i.code}.${i.postId ?? ""}`;
+const keyOf = (i: HealthIssue) => `alert.${i.code}.${i.postId ?? i.channelKey ?? ""}`;
 
 export async function sendAlerts(db: DB, issues: HealthIssue[], send: Send | null, opts: { link?: (postId: number) => string; now?: Date } = {}) {
   if (!send) return [];

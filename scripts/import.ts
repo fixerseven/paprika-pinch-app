@@ -4,12 +4,14 @@
  *   npm run import            # every brand whose folder env var is set
  *   npm run import -- andar   # one brand
  */
-import { openDb } from "../src/lib/db";
+import { loadScriptEnv } from "./env";
+import { dbPath, openDb } from "../src/lib/db";
 import { brandRoot, loadBrandConfig, syncBrands } from "../src/lib/brands";
 import { importBrand } from "../src/lib/import/importer";
 
+loadScriptEnv();
 const only = process.argv.slice(2);
-const db = openDb(process.env.PINCH_DB_PATH || "./data/pinch.db");
+const db = openDb(dbPath());
 const brands = loadBrandConfig();
 syncBrands(db, brands);
 

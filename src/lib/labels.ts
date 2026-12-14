@@ -11,17 +11,6 @@ export const STATE_LABEL: Record<PostState, string> = {
   rejected: "Dropped",
 };
 
-export const STATE_ORDER: PostState[] = [
-  "review",
-  "approved",
-  "scheduled",
-  "published",
-  "revise",
-  "held",
-  "failed",
-  "rejected",
-];
-
 export const PLATFORM_SHORT: Record<string, string> = {
   facebook: "FB",
   instagram: "IG",

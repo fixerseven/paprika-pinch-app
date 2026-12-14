@@ -62,8 +62,19 @@ export function decide(
            ORDER BY id DESC LIMIT 1`,
         )
         .get(postId) as any;
-      if (!last || last.action === "undo") throw new DecisionError("Nothing to undo", 409);
+      // Undo never brings back a day-of confirm, from a phone or a Claude chat: not by reversing a Stop
+      // (hold), and not by reversing a send-back or drop of a confirmed post.
+      if (!last || !["approve", "reject", "revise", "confirm"].includes(last.action)) throw new DecisionError("Nothing to undo", 409);
       if (last.actor !== opts.actor) throw new DecisionError("Only the person who decided can undo it", 403);
+      if (
+        (last.action === "reject" || last.action === "revise") &&
+        db
+          .prepare(
+            "SELECT 1 FROM decisions WHERE post_id = ? AND version_id = ? AND action = 'confirm' AND actor <> 'import' AND undone_at IS NULL LIMIT 1",
+          )
+          .get(postId, post.current_version_id)
+      )
+        throw new DecisionError("This post was confirmed for today; approve and confirm it again instead of undoing", 409);
       if (Date.parse(now) - Date.parse(last.created_at) > UNDO_WINDOW_MS)
         throw new DecisionError("Too late to undo; open the post to change it", 409);
       if (last.prev_state == null) throw new DecisionError("This decision can't be undone", 409);

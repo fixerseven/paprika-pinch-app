@@ -166,7 +166,7 @@ describe("channelIssues", () => {
     expect(channelIssues(db, NOW)).toEqual([]);
     db.prepare("UPDATE channels SET token_expires_at = ? WHERE key = 'andar-instagram'").run("2026-11-15T00:00:00Z");
     expect(channelIssues(db, NOW)).toEqual([
-      { brandSlug: "andar", brandName: "Andar", platform: "instagram", reason: "expired", posts: 2 },
+      { brandSlug: "andar", brandName: "Andar", platform: "instagram", provider: "postiz", detail: null, reason: "expired", posts: 2 },
     ]);
   });
 });
