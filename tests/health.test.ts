@@ -45,7 +45,8 @@ beforeEach(() => {
 
 describe("publish health", () => {
   it("is quiet while no page posts through Pinch", () => {
-    expect(publishHealth(db, loadBrandConfig(), NOW)).toEqual([]);
+    const legacy = loadBrandConfig().map((b) => ({ ...b, publishing: "legacy" as const }));
+    expect(publishHealth(db, legacy, NOW)).toEqual([]);
   });
 
   it("notices a silent publisher and its errors", () => {

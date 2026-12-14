@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { openDb, type DB } from "@/lib/db";
@@ -22,6 +24,27 @@ beforeEach(() => {
 });
 
 describe("importBrand: Andar", () => {
+  it("keeps the current caption when the caption file can't be read (no empty new version)", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "pinch-andar-"));
+    fs.cpSync(path.join(FIX, "andar"), root, { recursive: true });
+    importBrand(db, andar(), root);
+    const before = db.prepare("SELECT COUNT(*) AS n FROM versions").get() as { n: number };
+
+    // Dropbox online-only or mid-sync: the file is there but can't be read.
+    const captions = path.join(root, "Posts/Test/Captions.md");
+    fs.rmSync(captions);
+    fs.mkdirSync(captions);
+    const s = importBrand(db, andar(), root);
+
+    expect(s.newVersions).toBe(0);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM versions").get() as { n: number }).n).toBe(before.n);
+    const a221 = post("andar", "A2-21");
+    const v = db.prepare("SELECT caption FROM versions WHERE id = ?").get(a221.current_version_id) as any;
+    expect(v.caption).toContain("₱500,000");
+    expect(s.warnings.join("\n")).toMatch(/A2-21: caption file couldn't be read/);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
   it("imports ready rows with captions, media, channels and legacy Postiz jobs", () => {
     const s = importBrand(db, andar(), path.join(FIX, "andar"), { now: new Date("2026-11-16T03:00:00Z") });
     expect(s.created).toBe(4); // A31 comes in flagged, with its bad path dropped
