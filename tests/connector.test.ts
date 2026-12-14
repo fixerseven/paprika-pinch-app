@@ -161,6 +161,7 @@ describe("Pinch MCP tools", () => {
     const names = (await client.listTools()).tools.map((t) => t.name);
     expect(names).toContain("submit_post");
     expect(names).not.toContain("decide_post");
+    expect(names).not.toContain("publishing_report");
     const r = await call("submit_post", post);
     expect(r.data).toMatchObject({ created: true, state: "review", link: `https://pinch.example/posts/${r.data.id}` });
     expect((await call("decide_post", { id: r.data.id, action: "drop" })).error).toBe(true);

@@ -97,6 +97,7 @@ Any Claude chat (claude.ai, the desktop and mobile apps, Claude Code) can use Pi
 | `list_sent_back` | Posts sent back, with the note |
 | `submit_post` | Send a new post or a new version to Review (same rules as the maker API) |
 | `decide_post` | Approve (the exact version), drop, send back with a note, or undo. Approver only |
+| `publishing_report` | How publishing went over a range of days, per page, against the two-clean-weeks test. Approver only, read-only |
 
 Nothing here schedules or publishes; that stays behind the day-of confirm. Each decision made from Claude is recorded with the app it came from (`decisions.via`). Makers can use the same endpoint with `Authorization: Bearer $PINCH_MAKER_TOKEN`: they get every tool except `decide_post`.
 
@@ -149,6 +150,8 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.paprika.pinch-publis
 Setting up Telegram (once): message @BotFather, `/newbot`, copy the token; send your new bot any message, then open `https://api.telegram.org/bot<token>/getUpdates` and copy `chat.id`. Put both in `~/pinch/.env` as `PINCH_TELEGRAM_BOT_TOKEN` and `PINCH_TELEGRAM_CHAT_ID`, then `npm run publish -- alert-test` sends a test message. The publisher and importer pick the values up on their next run; restart the server too (`launchctl kickstart -k gui/$(id -u)/com.paprika.pinch`). The log is `data/publish.log` (it only writes when something happens).
 
 With no page switched over, the publisher only keeps the status of Pinch's own Postiz posts up to date: it never touches legacy drafts.
+
+**How a page is doing.** `npm run report` prints the last 7 days per page: planned, posted, didn't go out, confirmed but not posted, not confirmed in time, stopped, anything posted twice or sent without both yeses, and the median time from ready to yes. A page's days are "clean" (the two-clean-weeks test) when none of the failures happened. Options: `--days 14`, `--from 2026-12-15`, a page slug, `--json`. Claude can read the same through the connector's `publishing_report` tool (approver only).
 
 **Switch a page over** (only when Nath says so): turn off its old scripts (`push`/`approve`, the Hermes `andar yes` job) so two systems never post the same thing, set `"publishing": "pinch"` on the brand in `config/brands.json`, run `npm run publish -- --dry-run` to see what it would send, then restart Pinch. Drafts the old scripts already made stay in Postiz as they are; delete them there if Pinch is going to send those posts instead.
 

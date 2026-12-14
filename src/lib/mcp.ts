@@ -8,6 +8,7 @@ import { getCalendar, getPost, listBrands } from "./queries";
 import { DecisionError, decide, getReviewStack, listRevisions, type ReviewAction } from "./review";
 import { MakerError, submitPost } from "./maker";
 import { addDays, todayIn } from "./time";
+import { publishingReport, reportText } from "./report";
 
 /**
  * The Pinch connector for Claude: the same rules as the app, as MCP tools.
@@ -316,6 +317,26 @@ export function buildMcpServer(caller: Caller, deps: McpDeps): McpServer {
   );
 
   if (caller.role === "approver") {
+    server.registerTool(
+      "publishing_report",
+      {
+        title: "How publishing went",
+        description:
+          "A read-out for a range of days, per page: planned, posted, didn't go out, confirmed but not posted, not confirmed in time, stopped, " +
+          "anything posted twice or sent without both yeses, and the median time from ready to yes. 'clean' is the two-clean-weeks test.",
+        inputSchema: {
+          from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("First day, YYYY-MM-DD (default: 7 days ago)"),
+          days: z.number().int().min(1).max(31).optional(),
+          brand: brandArg(brands).optional(),
+        },
+        annotations: { readOnlyHint: true },
+      },
+      async (a) => {
+        const rep = publishingReport(db, brands, { from: a.from, days: a.days, brand: a.brand, now: now() });
+        return { content: [{ type: "text" as const, text: `${reportText(rep)}\n\n${JSON.stringify(rep, null, 2)}` }] };
+      },
+    );
+
     const ACTIONS: Record<string, ReviewAction> = { approve: "approve", drop: "reject", send_back: "revise", undo: "undo" };
     server.registerTool(
       "decide_post",
