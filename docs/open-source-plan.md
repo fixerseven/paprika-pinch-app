@@ -127,6 +127,8 @@ Two things to avoid. Do not count on donations: Plausible made $300 a month from
 
 Nath needs to decide seven things before the work goes further.
 
+**Settled on December 14, 2026:** the price list (Solo $29, Studio $59, Agency $99, extra channel $6) and billing (Polar first, Paddle fallback, PayMongo only if peso prices come later). This doc is the record for both. The seven items below stay open until Andar has run two clean weeks on Pinch publishing (see `docs/roadmap.md`).
+
 1. **Full parity or a firm line.** Should multi-workspace (agency) stay Cloud-only, as recommended, or be free like Postiz with only hosting sold? The firm line protects revenue. Parity builds more goodwill and leaves the trademark as the only fence.
 2. **CLA wording.** Use a broad n8n-style CLA, which keeps the option of a paid licence or relicensing later, or a Postiz-style "always open" CLA, which builds more trust but closes that option for good.
 3. **Name and trademark.** Confirm "Pinch" is clear to register, decide whether to register the word mark in the Philippines and the US, and decide whether Community gets its own name and logo, as Plausible CE does.
