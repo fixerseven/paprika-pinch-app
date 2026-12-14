@@ -150,7 +150,7 @@ export interface ReviewCard {
   versionId: number | null;
   versionNumber: number | null;
   caption: string | null;
-  media: { id: number; part: Part; position: number; kind: "image" | "video" }[];
+  media: { id: number; part: Part; position: number; kind: "image" | "video"; v?: string }[];
   channels: { platform: string; part: Part }[];
   /** Approved by the old queue, but nobody has said yes in Pinch. */
   needsYes: boolean;

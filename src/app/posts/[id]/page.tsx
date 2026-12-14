@@ -10,6 +10,8 @@ import { loadBrandConfig } from "@/lib/brands";
 import { hasConfirm, publishesViaPinch } from "@/lib/publish";
 import { getReviewStack, hasYes } from "@/lib/review";
 import BackLink from "../../ui/BackLink";
+import { tagMedia } from "@/lib/mediaStamp";
+import { mediaSrc } from "@/lib/mediaSrc";
 import { todayIn } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +34,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
   if (!data) notFound();
   const { post, version, media, versions, channels, decisions, jobs } = data;
   const db = getDb();
+  tagMedia(db, [media as { id: number; v?: string }[]]);
   const viaPinch = publishesViaPinch(loadBrandConfig().find((b) => b.slug === post.brand_slug));
   const yes = hasYes(db, post.id, post.current_version_id);
   const confirmed = hasConfirm(db, post.id);
@@ -94,10 +97,10 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
             <div className={`media media-${part}`}>
               {items.map((m: any) =>
                 m.kind === "video" ? (
-                  <video key={m.id} src={`/api/media/${m.id}`} controls playsInline preload="metadata" />
+                  <video key={m.id} src={mediaSrc(m)} controls playsInline preload="metadata" />
                 ) : (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img key={m.id} src={`/api/media/${m.id}?w=1080`} alt={`${part} ${m.position}`} loading="lazy" />
+                  <img key={m.id} src={mediaSrc(m, 1080)} alt={`${part} ${m.position}`} loading="lazy" />
                 ),
               )}
             </div>

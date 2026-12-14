@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import Icon from "./ui/Icon";
 
@@ -14,11 +14,19 @@ export default function Nav() {
       <Link href="/" className="tab" aria-current={!onCalendar ? "page" : undefined}>
         <Icon name="inbox" />
         Inbox
+        <Pressed />
       </Link>
       <Link href="/calendar" className="tab" aria-current={onCalendar ? "page" : undefined}>
         <Icon name="calendar" />
         Calendar
+        <Pressed />
       </Link>
     </nav>
   );
+}
+
+/** While a tab's screen is on its way, mark the tab at once, so the tap is seen even on a slow line. */
+function Pressed() {
+  const { pending } = useLinkStatus();
+  return pending ? <span className="pressed" aria-hidden /> : null;
 }

@@ -328,3 +328,22 @@ details.alert li.hint { color: var(--ink-3); display: block; }
 .post-page .src { font-size: 13px; color: var(--ink-3); margin: 6px 0 0; }
 .login .sec { width: 100%; }
 .page:not(.post-page) > .back { margin-left: 16px; }
+
+/* loading frames (ui/Skeleton.tsx) and the review card's photo slot */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.sk { display: block; border-radius: 6px; background: var(--soft); animation: pulse 1.4s ease-in-out 0.3s infinite; }
+.sk-sect { width: 90px; height: 12px; margin: 30px 24px 10px; }
+.sk-post { width: min(100%, calc((100dvh - 330px) * 0.8)); aspect-ratio: 4 / 5; max-height: 100%; border-radius: 10px; }
+@keyframes pulse { 50% { opacity: 0.55; } }
+/* Until the photo arrives, the card keeps a soft 4:5 frame in its place (never on top of it). */
+.card .slot { width: min(100%, calc((100dvh - 330px) * 0.8)); aspect-ratio: 4 / 5; max-height: 100%; border-radius: 10px; background: var(--soft); animation: pulse 1.4s ease-in-out 0.3s infinite; }
+.card img.loading { position: absolute; opacity: 0; }
+.card img { transition: opacity 0.15s; }
+@media (prefers-reduced-motion: reduce) { .sk, .card .slot { animation: none; } }
+/* A tapped link whose screen is still loading (ui/Pending.tsx, Nav). */
+.tab { position: relative; }
+.tab:has(.pressed) { color: var(--ink); box-shadow: inset 0 2px 0 var(--acc); }
+.pri:has(.pending) { opacity: 0.7; }
+.pri .pending { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pri .pending { animation: none; } }

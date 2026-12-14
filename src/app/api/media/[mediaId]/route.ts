@@ -6,6 +6,7 @@ import { brandBySlug, brandRoot, fileInBrand, loadBrandConfig } from "@/lib/bran
 import { cookies } from "next/headers";
 import { COOKIE, readSession } from "@/lib/auth";
 import { resizedCopy, RESIZE_WIDTHS } from "@/lib/resized";
+import { fileTag } from "@/lib/mediaStamp";
 
 export const dynamic = "force-dynamic";
 
@@ -53,12 +54,17 @@ export async function GET(req: Request, { params }: { params: Promise<{ mediaId:
     return new Response("File not found", { status: 404 });
   }
 
-  // Thumbnails are re-fetched often; let the phone revalidate with a 304 instead of re-downloading.
-  const etag = `W/"${stat.size.toString(36)}-${Math.floor(stat.mtimeMs).toString(36)}"`;
+  // Pages put the file's tag in the URL (&v=). With the current tag the phone keeps the
+  // file for good: a replaced file has a new tag, so a new URL. Without it (or with an old
+  // tag), keep the short cache and let the phone revalidate with a 304.
+  // Always "private": these sit behind sign-in, so Cloudflare must never keep a copy.
+  const tag = fileTag(stat);
+  const etag = `W/"${tag}"`;
+  const pinned = new URL(req.url).searchParams.get("v") === tag;
   const headers: Record<string, string> = {
     "Content-Type": type,
     "Accept-Ranges": "bytes",
-    "Cache-Control": "private, max-age=300",
+    "Cache-Control": pinned ? "private, max-age=31536000, immutable" : "private, max-age=300",
     ETag: etag,
     "Last-Modified": stat.mtime.toUTCString(),
   };

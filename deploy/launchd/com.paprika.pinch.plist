@@ -20,6 +20,10 @@
     <string>-lc</string>
     <string>exec node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3100</string>
   </array>
+  <!-- Interactive: macOS treats the server like a foreground app, so it keeps answering
+       quickly when video renders or other jobs fill the CPU. -->
+  <key>ProcessType</key>
+  <string>Interactive</string>
   <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>

@@ -14,6 +14,10 @@ import Icon from "./ui/Icon";
 import PageTile from "./ui/PageTile";
 import Wordmark from "./ui/Wordmark";
 import ChannelIssues from "./ui/ChannelIssues";
+import Pending from "./ui/Pending";
+import { preload } from "react-dom";
+import { tagMedia } from "@/lib/mediaStamp";
+import { mediaSrc } from "@/lib/mediaSrc";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +36,12 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
   const today = todayIn(tz);
 
   const cards = getReviewStack(db);
+  tagMedia(db, cards.map((c) => c.media));
+  // Start fetching the first two review photos quietly, so the review screen opens on a ready photo.
+  for (const c of cards.slice(0, 2)) {
+    const first = c.media.find((m) => m.kind === "image");
+    if (first) preload(mediaSrc(first, 1080), { as: "image", fetchPriority: "low" });
+  }
   const held = (db.prepare("SELECT COUNT(*) AS n FROM posts WHERE state = 'held'").get() as { n: number }).n;
   const withMakers = listRevisions(db).length;
   const issues = channelIssues(db);
@@ -84,7 +94,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
             To review
             {many && (
               <span className="num">
-                {cards.length} posts, {reviewGroups.length} pages
+                {cards.length} {cards.length === 1 ? "post" : "posts"}, {reviewGroups.length} {reviewGroups.length === 1 ? "page" : "pages"}
               </span>
             )}
           </h2>
@@ -122,7 +132,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
                       <Link href={`/review?from=${c.id}`} className="row" style={{ "--brand": c.brandColour } as React.CSSProperties}>
                         {thumb ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img className="th" src={`/api/media/${thumb.id}?w=240`} alt="" loading="lazy" />
+                          <img className="th" src={mediaSrc(thumb, 240)} alt="" loading="lazy" />
                         ) : (
                           <span className="th" aria-hidden />
                         )}
@@ -148,7 +158,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
       {todays.length > 0 && (
         <h2 className="sect h2c">
           Going out today
-          {many && <span className="num">{todayGroups.length} pages</span>}
+          {many && <span className="num">{todayGroups.length} {todayGroups.length === 1 ? "page" : "pages"}</span>}
         </h2>
       )}
       {todays.length > 0 && many ? (
@@ -230,6 +240,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
       {cards.length > 0 && (
         <div className="cta">
           <Link href="/review" className="pri">
+            <Pending />
             Review {cards.length} {cards.length === 1 ? "post" : "posts"}
           </Link>
         </div>
@@ -237,6 +248,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
       {cards.length === 0 && toConfirm > 0 && (
         <div className="cta">
           <Link href="/today" className="pri">
+            <Pending />
             Confirm {toConfirm} for today
           </Link>
         </div>
