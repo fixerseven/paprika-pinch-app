@@ -1,0 +1,26 @@
+# Changelog
+
+What changed on the Mac mini, newest first. Each deploy gets a tag (`v0.N`) and moves the Unreleased list under it. Steps for deploying are in [docs/deploy.md](docs/deploy.md).
+
+## Unreleased
+
+- Nightly database backup (`npm run backup`, LaunchAgent `com.paprika.pinch-backup`), a restore drill (`npm run backup -- verify`), and a red line on the inbox when the last backup is more than 36 hours old.
+- Deploy, roll back and restore runbook (`docs/deploy.md`).
+- Dependabot: weekly grouped npm updates, monthly GitHub Actions updates.
+
+## 0ffa65f (December 14, 2026)
+
+Deployed to the Mac mini; Andar switched to publishing through Pinch (via Postiz).
+
+- Lean and safety fixes (#14): stricter gate, sends only on the post's own day, faster scripts (`dist/*.mjs`), migration 007.
+- Pinch's own publishing engine for Facebook and Instagram (#9), migration 006, Channels screen.
+- Design pass (#12), Paprika as a third page (#8), clients and open-source plans (#10, #13), roadmap and CI (#15).
+
+## d861486 (November 30, 2026)
+
+- Publishing through Postiz with the two-yes gate (#6), publisher health, inbox red line and optional Telegram alerts (#7).
+- Quieter UI (#4), Claude connector (MCP and OAuth) at pinch.hellopaprika.com (#5).
+
+## November 17, 2026
+
+- Foundation: data model, read-only importer, Calendar (#1). Review stack, passcode sign-in, maker API (#2).
