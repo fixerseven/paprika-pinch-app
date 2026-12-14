@@ -1,5 +1,5 @@
-import { openDb } from "../src/lib/db";
+import { dbPath, openDb } from "../src/lib/db";
 
-const db = openDb(process.env.PINCH_DB_PATH || "./data/pinch.db");
+const db = openDb(dbPath());
 console.log("Database is up to date.");
 db.close();

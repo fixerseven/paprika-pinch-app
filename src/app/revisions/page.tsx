@@ -15,7 +15,7 @@ export default async function RevisionsPage() {
   const rows = listRevisions(db);
   return (
     <div className="page">
-      <Link href="/" className="back" style={{ marginLeft: 16 }}>
+      <Link href="/" className="back">
         <Icon name="back" />
         Inbox
       </Link>

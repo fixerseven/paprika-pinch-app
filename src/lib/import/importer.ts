@@ -121,19 +121,32 @@ export function importBrand(
       VALUES (?, ?, ?, ?, ?, 'import', ?) RETURNING id`),
     insertMedia: db.prepare("INSERT INTO media (version_id, part, position, path, kind) VALUES (?, ?, ?, ?, ?)"),
     clearTargets: db.prepare("DELETE FROM post_channels WHERE post_id = ?"),
+    currentTargets: db.prepare("SELECT channel_id, part FROM post_channels WHERE post_id = ? ORDER BY channel_id, part"),
     insertTarget: db.prepare("INSERT OR IGNORE INTO post_channels (post_id, channel_id, part) VALUES (?, ?, ?)"),
     insertDecision: db.prepare(
       "INSERT INTO decisions (post_id, version_id, action, comment, actor) VALUES (?, ?, 'import', ?, 'import')",
     ),
     upsertJob: db.prepare(`
-      INSERT INTO publish_jobs (post_id, part, postiz_post_id, status, publish_at, source)
+      INSERT INTO publish_jobs (post_id, part, remote_post_id, status, publish_at, source)
       VALUES (@postId, @part, @postizPostId, @status, @publishAt, 'legacy-import')
-      ON CONFLICT (postiz_post_id) DO UPDATE SET status = excluded.status, publish_at = excluded.publish_at,
+      ON CONFLICT (remote_post_id) DO UPDATE SET status = excluded.status, publish_at = excluded.publish_at,
         updated_at = @now
-      WHERE publish_jobs.source = 'legacy-import' AND publish_jobs.post_id = excluded.post_id`),
+      WHERE publish_jobs.source = 'legacy-import' AND publish_jobs.post_id = excluded.post_id
+        AND (publish_jobs.status IS NOT excluded.status OR publish_jobs.publish_at IS NOT excluded.publish_at)`),
   };
 
-  const targetsFor = (parts: Part[]) => brandTargets(db, brandId, parts);
+  // Same parts, same channels: work each set out once per run, not once per post.
+  const targetCache = new Map<string, { channelId: number; part: Part }[]>();
+  const targetsFor = (parts: Part[]) => {
+    const key = parts.join(",");
+    if (!targetCache.has(key)) targetCache.set(key, brandTargets(db, brandId, parts));
+    return targetCache.get(key)!;
+  };
+  const sameTargets = (postId: number, want: { channelId: number; part: Part }[]) => {
+    const have = q.currentTargets.all(postId) as { channel_id: number; part: string }[];
+    const sorted = [...new Set(want.map((t) => `${t.channelId}:${t.part}`))].sort();
+    return have.length === sorted.length && have.map((h) => `${h.channel_id}:${h.part}`).sort().every((k, i) => k === sorted[i]);
+  };
 
   const hashOf = (p: ImportedPost) =>
     crypto
@@ -172,7 +185,7 @@ export function importBrand(
         for (const j of p.legacyJobs) q.upsertJob.run({ postId, ...j, now: nowIso });
       };
 
-      const existing = q.find.get(brandId, p.externalId) as { id: number; state: string; source: string } | undefined;
+      const existing = q.find.get(brandId, p.externalId) as Record<string, any> | undefined;
       if (existing?.source === "api") {
         // A maker sent this post straight to Pinch; the old queue no longer owns it.
         summary.skipped.push({ row: p.row, postId: p.externalId, reason: "managed in Pinch now (sent through the maker API)" });
@@ -202,16 +215,33 @@ export function importBrand(
         }
       }
       if (!decided) {
-        const before = q.find.get(brandId, p.externalId) as Record<string, unknown>;
-        q.updatePost.run({ ...fields, id: existing.id });
-        q.clearTargets.run(existing.id);
-        for (const t of targetsFor(p.parts)) q.insertTarget.run(existing.id, t.channelId, t.part);
+        // Write only what changed, so a quiet queue means a quiet database (no WAL churn every 15 minutes).
+        const before = existing;
+        const differs =
+          before.local_date !== fields.localDate ||
+          before.local_time !== fields.localTime ||
+          before.scheduled_at !== fields.scheduledAt ||
+          before.title !== fields.title ||
+          before.track !== fields.track ||
+          before.owner !== fields.owner ||
+          before.state !== fields.state ||
+          before.state_reason !== fields.stateReason ||
+          before.flags !== fields.flags ||
+          before.notes !== fields.notes;
+        if (differs) q.updatePost.run({ ...fields, id: existing.id });
+        const targets = targetsFor(p.parts);
+        if (!sameTargets(existing.id, targets)) {
+          q.clearTargets.run(existing.id);
+          for (const t of targets) q.insertTarget.run(existing.id, t.channelId, t.part);
+        }
         if (before.state !== p.state) {
           q.insertDecision.run(existing.id, versionId, `Re-imported: queue status "${p.queueStatus}"`);
         }
         const keys = ["local_date", "local_time", "title", "track", "owner", "state", "state_reason", "flags", "notes"];
-        const after = q.find.get(brandId, p.externalId) as Record<string, unknown>;
-        if (keys.some((k) => before[k] !== after[k])) changed = true;
+        if (differs) {
+          const after = q.find.get(brandId, p.externalId) as Record<string, unknown>;
+          if (keys.some((k) => before[k] !== after[k])) changed = true;
+        }
       }
       saveJobs(existing.id);
       if (changed) summary.updated++;
@@ -231,6 +261,11 @@ export function importBrand(
       summary.unchanged,
       summary.skipped.length,
       JSON.stringify([...summary.warnings, ...summary.skipped.map((s) => `row ${s.row} ${s.postId}: ${s.reason}`)]),
+    );
+    // One row per brand every 15 minutes adds up; keep 30 days of history.
+    db.prepare("DELETE FROM import_runs WHERE brand_id = ? AND started_at < ?").run(
+      brandId,
+      new Date(now.getTime() - 30 * 86400_000).toISOString(),
     );
   })();
 
