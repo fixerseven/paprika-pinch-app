@@ -17,6 +17,7 @@ services:
       # The brand folders are mounted read-only, so Pinch can't change the old queues.
       - "${PINCH_ANDAR_ROOT}:/brands/andar:ro"
       - "${PINCH_NEST_ROOT}:/brands/nest:ro"
+      - "${PINCH_PAPRIKA_ROOT}:/brands/paprika:ro"
 
 volumes:
   pinch-data:

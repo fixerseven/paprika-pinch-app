@@ -17,7 +17,8 @@ ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PINCH_DB_PATH=/data/pinch.db \
     PINCH_ANDAR_ROOT=/brands/andar \
-    PINCH_NEST_ROOT=/brands/nest
+    PINCH_NEST_ROOT=/brands/nest \
+    PINCH_PAPRIKA_ROOT=/brands/paprika
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/.next ./.next

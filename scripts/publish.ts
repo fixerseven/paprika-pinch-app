@@ -60,6 +60,10 @@ async function check(): Promise<boolean> {
         const via = providerOf(c);
         let problem: string | null = null;
         let detail = "";
+        if (via === "postiz" && !c.postizIntegrationId && !publishesViaPinch(b)) {
+          console.log(`  ${c.key}: no Postiz id yet (fine while this page is on the old pipeline)`);
+          continue;
+        }
         if (via === "postiz") {
           if (!api) problem = "Postiz isn't set up";
           else {
