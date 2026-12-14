@@ -20,6 +20,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - name: Build (the app and dist/*.mjs, as the Mac mini does)
+        run: npm run build
 
   website:
     runs-on: ubuntu-latest

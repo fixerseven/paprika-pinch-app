@@ -7,6 +7,7 @@ What changed on the Mac mini, newest first. Each deploy gets a tag (`v0.N`) and 
 - Nightly database backup (`npm run backup`, LaunchAgent `com.paprika.pinch-backup`), a restore drill (`npm run backup -- verify`), and a red line on the inbox when the last backup is more than 36 hours old.
 - Deploy, roll back and restore runbook (`docs/deploy.md`).
 - Telegram: `npm run publish -- alert-test`; the importer reports a silent publisher; a morning nudge (08:00 to noon) when posts wait for today's confirm. All off until `PINCH_TELEGRAM_*` are set.
+- Security headers on every page: no framing by other sites, no type sniffing, same-origin Referer. `cross-spawn` updated (advisory affects Windows only).
 - Dependabot: weekly grouped npm updates, monthly GitHub Actions updates.
 
 ## 0ffa65f (December 14, 2026)
