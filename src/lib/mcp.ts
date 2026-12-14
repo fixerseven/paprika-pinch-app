@@ -3,7 +3,7 @@ import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { DB } from "./db";
-import { brandRoot, loadBrandConfig, type BrandConfig } from "./brands";
+import { brandRoot, fileInBrand, loadBrandConfig, type BrandConfig } from "./brands";
 import { getCalendar, getPost, listBrands } from "./queries";
 import { DecisionError, decide, getReviewStack, listRevisions, type ReviewAction } from "./review";
 import { MakerError, submitPost } from "./maker";
@@ -194,9 +194,9 @@ export function buildMcpServer(caller: Caller, deps: McpDeps): McpServer {
         const skipped: string[] = [];
         for (const m of media.filter((m: any) => m.kind === "image").slice(0, 4)) {
           const type = IMAGE_TYPES[path.extname(m.path).toLowerCase()];
-          const file = base ? path.resolve(base, m.path) : "";
           // Same rule as the media route: only ever read from inside this post's own brand folder.
-          if (!base || !type || !file.startsWith(base + path.sep)) {
+          const file = base && type ? fileInBrand(base, m.path) : null;
+          if (!file || !type) {
             skipped.push(m.path);
             continue;
           }

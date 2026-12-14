@@ -211,6 +211,6 @@ describe("Pinch MCP tools", () => {
     expect(slot.posts[0]).toMatchObject({ externalId: "A40", state: "review" });
     const r = await call("get_post", { brand: "andar", external_id: "A40", include_images: true });
     expect(r.content.some((c: any) => c.type === "image" && c.mimeType === "image/png")).toBe(true);
-    expect((await call("list_brands")).data.map((b: any) => b.brand)).toEqual(["andar", "nest"]);
+    expect((await call("list_brands")).data.map((b: any) => b.brand)).toEqual(["andar", "nest", "paprika"]);
   });
 });

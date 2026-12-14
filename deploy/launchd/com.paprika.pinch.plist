@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Pinch's web server, on the Mac mini only, on 127.0.0.1:3100 (Cloudflare
+  Tunnel and Tailscale point here). Starts next directly: `npm start` keeps an
+  extra npm process alive (about 75 MB) for nothing. Next reads .env itself.
+  Install (after `npm run build`):
+    sed "s#__HOME__#$HOME#g" deploy/launchd/com.paprika.pinch.plist > ~/Library/LaunchAgents/com.paprika.pinch.plist
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.paprika.pinch.plist
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.paprika.pinch</string>
+  <key>WorkingDirectory</key>
+  <string>__HOME__/pinch</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>exec node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3100</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>__HOME__/pinch/data/server.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/pinch/data/server.log</string>
+</dict>
+</plist>
