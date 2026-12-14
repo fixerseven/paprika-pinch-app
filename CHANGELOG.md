@@ -10,6 +10,7 @@ What changed on the Mac mini, newest first. Each deploy gets a tag (`v0.N`) and 
 - Security headers on every page: no framing by other sites, no type sniffing, same-origin Referer. `cross-spawn` updated (advisory affects Windows only).
 - Channels: **Disconnect** removes a page's login to Pinch's own engine. Meta's data-deletion and deauthorize callbacks (`/api/meta/data-deletion`, `/api/meta/deauthorize`) and a public status page (`/data-deletion`). Migration 008.
 - `npm run report` and the connector's `publishing_report` tool: per page, posted, failed, confirmed but not out, not confirmed, stopped, posted twice, sent without both yeses, median hours to yes; "clean" for the two-clean-weeks test.
+- Public `/api/health` (only `ok` and whether the publisher runs) and an uptime check outside the Mac mini: a Cloudflare Worker in `deploy/uptime/`, ready to deploy once the Telegram bot exists.
 - Dependabot: weekly grouped npm updates, monthly GitHub Actions updates.
 
 ## 0ffa65f (December 14, 2026)

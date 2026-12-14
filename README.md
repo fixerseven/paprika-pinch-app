@@ -147,6 +147,8 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.paprika.pinch-publis
 
 **Keeping an eye on it.** The publisher records a heartbeat each run. The inbox shows a red line when it hasn't run for 5 minutes or hit an error, when a post didn't go out, when a confirmed post hasn't reached Postiz within 10 minutes, or when a post's time passed without a confirm. With `PINCH_TELEGRAM_BOT_TOKEN` and `PINCH_TELEGRAM_CHAT_ID` set, the same problems go to Telegram, once each. The importer (its own LaunchAgent) also says on Telegram when the publisher itself has gone quiet, which the publisher can't report. Between 08:00 and noon, on a day with posts waiting for their confirm, one morning message gives the count and a link to Today.
 
+Nothing on the Mac mini can report the Mac mini itself being off, so `deploy/uptime/` has a Cloudflare Worker that checks the public `/api/health` every 5 minutes and sends Telegram one message per outage.
+
 Setting up Telegram (once): message @BotFather, `/newbot`, copy the token; send your new bot any message, then open `https://api.telegram.org/bot<token>/getUpdates` and copy `chat.id`. Put both in `~/pinch/.env` as `PINCH_TELEGRAM_BOT_TOKEN` and `PINCH_TELEGRAM_CHAT_ID`, then `npm run publish -- alert-test` sends a test message. The publisher and importer pick the values up on their next run; restart the server too (`launchctl kickstart -k gui/$(id -u)/com.paprika.pinch`). The log is `data/publish.log` (it only writes when something happens).
 
 With no page switched over, the publisher only keeps the status of Pinch's own Postiz posts up to date: it never touches legacy drafts.

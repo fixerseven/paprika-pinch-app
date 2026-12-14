@@ -150,3 +150,14 @@ describe("watchdog and morning nudge", () => {
     expect(sent).toHaveLength(1);
   });
 });
+
+describe("public health endpoint", () => {
+  it("says only whether the publisher runs, and is quiet with no page on Pinch", async () => {
+    const { liveness } = await import("@/lib/health");
+    const legacy = loadBrandConfig().map((b) => ({ ...b, publishing: "legacy" as const }));
+    expect(liveness(db, legacy, NOW)).toEqual({ ok: true, publisher: "off" });
+    expect(liveness(db, brands, NOW)).toEqual({ ok: false, publisher: "silent" });
+    recordRun(db, { ok: true }, NOW);
+    expect(liveness(db, brands, later(2))).toEqual({ ok: true, publisher: "ok" });
+  });
+});

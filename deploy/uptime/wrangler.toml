@@ -1,0 +1,15 @@
+# Pinch uptime check. Deploy from this folder: see README.md.
+name = "pinch-uptime"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+
+[vars]
+PINCH_URL = "https://pinch.hellopaprika.com"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+# Create with: npx wrangler kv namespace create STATE, then paste the id here.
+[[kv_namespaces]]
+binding = "STATE"
+id = "REPLACE_WITH_KV_ID"
