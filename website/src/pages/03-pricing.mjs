@@ -1,9 +1,16 @@
-// Pricing. PLACEHOLDER: the model (per connected channel) follows the "Plan Pinch for clients" thread;
-// no prices are printed until that plan settles.
+// Pricing. Prices confirmed by Nath on 2026-12-14 (docs/open-source-plan.md is the record).
+const plans = [
+  { name: "Solo", price: "$29", per: "/mo", channels: "Up to 3 channels", brands: "1 brand, 2 people", on: false },
+  { name: "Studio", price: "$59", per: "/mo", channels: "Up to 8 channels", brands: "3 brands, 5 people", on: true },
+  { name: "Agency", price: "$99", per: "/mo", channels: "Up to 15 channels", brands: "Unlimited brands and people", on: false },
+];
+
 const qa = [
   ["What counts as a channel?", "One connected account on one network, like a page's Instagram or its Facebook Page. A page posting to both uses two channels."],
-  ["Do people or AI connections cost extra?", "No. Approvers, makers and AI chats connected over MCP are included. You pay for the channels you publish to, not for who helps."],
-  ["Can I try it before paying?", "Yes. Teams in early access use Pinch free while we set them up and set prices together."],
+  ["What if I need more channels?", "Add channels to any plan for $6 a month each, or move up a plan."],
+  ["Do AI connections cost extra?", "No. AI chats connected over MCP are included on every plan, and so are unlimited posts."],
+  ["Can I try it first?", "Yes. Every plan has a 14-day trial with no card. Paying yearly gets you two months free."],
+  ["Which currency?", "US dollars, charged through our payment partner, which handles sales tax and VAT."],
 ];
 
 const html = (c) => `
@@ -11,7 +18,7 @@ const html = (c) => `
   <div class="wrap" data-enter>
     <div>
       <h1>Pay for the channels you publish to<span class="grain" aria-hidden="true"></span></h1>
-      <p class="lede">Everyone who drafts, reviews or approves is included, AI chats too. Pinch is in early access, so prices are still being set with our first teams.</p>
+      <p class="lede">Unlimited posts and AI chats on every plan. Extra channels are $6 a month each. 14 days free, no card.</p>
     </div>
   </div>
 </section>
@@ -19,22 +26,12 @@ const html = (c) => `
 <section>
   <div class="wrap">
     <div class="cards">
-      <div class="card on">
-        <h3>Early access</h3>
-        <p class="price">Free</p>
-        <p>For the teams and agencies we're onboarding now. We set up your pages with you and agree prices before any bill.</p>
-        <div class="actions" style="margin-top:24px"><a class="btn btn-pri" href="${c.earlyAccess}">Get early access</a></div>
-      </div>
-      <div class="card">
-        <h3>Per channel</h3>
-        <p class="price">Soon</p>
-        <p>One price per connected channel each month. Unlimited posts, approvers, makers and AI connections.</p>
-      </div>
-      <div class="card">
-        <h3>Agencies</h3>
-        <p class="price">Talk to us</p>
-        <p>Many client pages on one bill, with each client kept separate and able to approve their own posts.</p>
-      </div>
+${plans.map((p) => `      <div class="card${p.on ? " on" : ""}">
+        <h3>${p.name}</h3>
+        <p class="price">${p.price}<small>${p.per}</small></p>
+        <p>${p.channels}. ${p.brands}.</p>
+        <div class="actions" style="margin-top:24px"><a class="btn ${p.on ? "btn-pri" : "btn-sec"}" href="${c.earlyAccess}">Get early access</a></div>
+      </div>`).join("\n")}
     </div>
   </div>
 </section>
@@ -52,13 +49,12 @@ ${qa.map(([q, a]) => `      <details><summary>${q}</summary><p>${a}</p></details
 const md = (c) => `
 # Pinch pricing
 
-Pay for the channels you publish to. Everyone who drafts, reviews or approves is included, AI chats too. Pinch is in early access, so prices are still being set with the first teams.
+Pay for the channels you publish to. Unlimited posts and AI chats on every plan. Extra channels are $6 a month each. 14 days free, no card. [Get early access](${c.earlyAccess}).
 
 ## Plans
 
-- **Early access: free.** For the teams and agencies being onboarded now. Pages are set up together and prices agreed before any bill. [Get early access](${c.earlyAccess}).
-- **Per channel: price coming soon.** One price per connected channel each month. Unlimited posts, approvers, makers and AI connections.
-- **Agencies: talk to us.** Many client pages on one bill, each client kept separate and able to approve their own posts.
+${plans.map((p) => `- **${p.name}: ${p.price} a month.** ${p.channels}. ${p.brands}.`).join("\n")}
+- **Extra channel: $6 a month** on any plan.
 
 ## Questions
 
@@ -71,8 +67,8 @@ export default {
   title: "Pricing · Pinch",
   llmsTitle: "Pricing",
   description:
-    "Pinch is priced per connected channel, with every approver, maker and AI connection included. Free during early access.",
-  llms: "pricing model (per connected channel, early access free), what counts as a channel",
+    "Pinch plans: Solo $29, Studio $59, Agency $99 a month, by connected channels. Extra channels $6. 14-day free trial, no card.",
+  llms: "plans and prices (Solo $29, Studio $59, Agency $99, extra channel $6), trial, what counts as a channel",
   html,
   md,
 };
