@@ -111,7 +111,7 @@ describe("the two yeses", () => {
   });
 
   it("won't confirm for a page still on the old pipeline", () => {
-    brands = loadBrandConfig();
+    brands = loadBrandConfig().map((b) => ({ ...b, publishing: "legacy" as const }));
     const { id } = newPost();
     approve(id);
     expect(() => confirm(id)).toThrow(/old pipeline/);

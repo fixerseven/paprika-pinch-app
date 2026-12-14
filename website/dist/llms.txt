@@ -1,0 +1,21 @@
+# Pinch
+
+> Pinch is an approval-first social publishing tool. Your team, your agency or your AI drafts the posts; you approve each one, then confirm it on the day it goes out. Nothing publishes without both. Any Claude or ChatGPT chat can drive Pinch over MCP.
+
+Pinch's own rule: an AI agent may draft, submit, list and check posts, but only a person approves, and every post needs a second yes on the day it goes out. Connect over MCP at https://<your workspace>/mcp (OAuth 2.1; the person approves the connection).
+
+## Pages
+
+- [Home](https://pinchhq.com/index.md): what Pinch is, how the two yeses work, AI drafting over MCP, many pages, FAQ
+- [For AI agents](https://pinchhq.com/agents.md): MCP server URL, how to add it in Claude and ChatGPT, OAuth, the tool list and the rules agents follow
+- [Pricing](https://pinchhq.com/pricing.md): plans and prices (Solo $29, Studio $59, Agency $99, extra channel $6), trial, what counts as a channel
+
+## For AI agents
+
+- [Connect to Pinch over MCP](https://pinchhq.com/agents.md): server URL, sign-in, tools and the rules agents follow
+- [Skill: pinch-connect](https://pinchhq.com/.well-known/agent-skills/pinch-connect/SKILL.md): Use when a person wants their AI chat or agent to work with Pinch (approval-first social publishing) - connecting to the Pinch MCP server, reading the post calendar or review queue, or recording a decision the person stated. Covers the server URL, sign-in, the tools and the rules Pinch enforces.
+- [Skill: pinch-drafting](https://pinchhq.com/.well-known/agent-skills/pinch-drafting/SKILL.md): Use when drafting social posts for a person who reviews them in Pinch, or revising posts they sent back. Explains how to plan against the calendar, what a good submit_post call contains, and how versions and send-back notes work.
+
+## Optional
+
+- [Everything on one page](https://pinchhq.com/llms-full.txt): all pages above as Markdown

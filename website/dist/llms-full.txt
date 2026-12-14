@@ -1,0 +1,175 @@
+# Pinch: full site text
+
+Source: https://pinchhq.com/ . Each section below is one page of the site, also served at the URL in its heading.
+
+<!-- https://pinchhq.com/index.md -->
+
+# Pinch: the approval desk for social posts
+
+Pinch is an approval-first social publishing tool. Your team, your agency or your AI drafts the posts; you approve each one, then confirm it on the day it goes out. Nothing publishes without both. Any Claude or ChatGPT chat can drive Pinch over MCP.
+
+[Get early access](mailto:hello@pinchhq.com?subject=Pinch%20early%20access) · [Connect your AI](https://pinchhq.com/agents.md)
+
+## How it works
+
+1. **Posts come in.** Makers (your team, your agency, a freelancer or an AI chat) send drafts with the caption, images, time and channels. A new version of a post replaces the old one and goes back to you.
+2. **You approve once.** One post per screen. Swipe right to approve, or swipe left to send it back with a note about what to change.
+3. **You confirm on the day.** On the morning a post goes out, one more tap. Then Pinch publishes it to every channel and tells you when it's live.
+
+## Two yeses, same version
+
+- **Your yes is specific.** An approval covers the exact caption and images you saw. Change a word and it comes back to you.
+- **Checked at the last second.** Pinch checks both yeses again right before it publishes.
+- **No approve-all button.** Every post gets its own look; Pinch makes that fast.
+
+## Drive it from the AI chat you already use
+
+Add Pinch to Claude or ChatGPT with one URL (https://<your workspace>/mcp). Your AI can plan the week, draft posts and send them in for review.
+
+- **Draft and send.** Posts land in your Review pile, never on a live feed.
+- **Check the calendar.** Ask what's going out, what's empty, what you sent back.
+- **Revise from your notes.** Your send-back note goes to whoever drafted the post.
+
+Details: [Connect to Pinch over MCP](https://pinchhq.com/agents.md).
+
+## Three pages or thirty, never mixed up
+
+Each page keeps its own channels, posting times and house rules. A post can't land on another page's account, and the inbox sorts everything by page.
+
+- One inbox for every page you approve.
+- Page rules on screen while you review.
+- One calendar that shows empty slots before they become missed days.
+
+## Questions
+
+### Can my AI post without me?
+
+No. An AI connected to Pinch can draft posts, send them in, read the calendar and see what you sent back. Only a person can approve, and every approved post still needs your confirm on the day it goes out.
+
+### What does "two yeses" mean?
+
+You approve the content once, in Review. Then, on the day the post goes out, you confirm it with one more tap. Both yeses have to be on the same version, and Pinch checks both again right before it publishes.
+
+### What happens if someone edits a post after I approve it?
+
+It comes back to you. An approval counts only for the exact version you saw, so a changed caption or a new image goes back into Review.
+
+### Who sends posts into Pinch?
+
+Anyone you let in as a maker: your team, your agency, a freelancer, or an AI chat connected over MCP. Makers can send and revise posts. They can't approve anything.
+
+### Can I run many pages or clients?
+
+Yes. Each page has its own channels, posting times and rules. Posts can't cross from one page to another, and your inbox groups everything by page.
+
+### Which networks does Pinch publish to?
+
+Instagram and Facebook first, with more networks coming through publishing partners. Tell us which ones you need when you ask for early access.
+
+## Get started
+
+Pinch is in early access. We're onboarding a small group of teams and agencies by hand: [ask for early access](mailto:hello@pinchhq.com?subject=Pinch%20early%20access).
+
+
+---
+
+<!-- https://pinchhq.com/agents.md -->
+
+# Connect your AI to Pinch
+
+Pinch is a remote MCP server. Add one URL to Claude or ChatGPT and your AI can plan, draft and send posts for review. A person still says yes to every post.
+
+**MCP server URL:** `https://<your workspace>/mcp`
+
+Each workspace has its own URL in the form `https://<your workspace>/mcp`, sent to you when your workspace is set up.
+
+## Add it to your chat
+
+### Claude
+
+1. Open **Customize → Connectors** on claude.ai.
+2. Choose **Add**, then **Add custom connector**.
+3. Paste the Pinch URL and click **Continue**, then **Add**.
+4. Click **Connect** and approve the connection in Pinch.
+
+On a Team or Enterprise plan, an owner adds the connector for the organization first.
+
+### ChatGPT
+
+1. Open **Plugins** on chatgpt.com.
+2. Choose the plus button, then **Add custom MCP server**.
+3. Name it Pinch, paste the URL as the **Server URL** and pick **OAuth**.
+4. Create it, install it, and approve the connection in Pinch. Type `@Pinch` in a chat to use it.
+
+### Any other MCP client
+
+Transport: streamable HTTP at the URL above. Auth: OAuth 2.1 with PKCE and dynamic client registration. Discovery: `/.well-known/oauth-authorization-server` and `/.well-known/oauth-protected-resource` on the same host.
+
+## Tools
+
+| Tool | Kind | What it does |
+| --- | --- | --- |
+| `list_brands` | Read | The pages in this workspace, with their usual posting times and channels. |
+| `list_posts` | Read | The calendar for a date range: planned, approved, scheduled, posted, held or sent back. Empty usual slots are listed too. |
+| `get_post` | Read | One post in full: caption, files, channels, flags, every version and decision. Can include the images. |
+| `review_queue` | Read | What's waiting for a person's yes, soonest first. |
+| `list_sent_back` | Read | Posts a person sent back for changes, with the latest note on each. |
+| `submit_post` | Write | Send a new post, or a new version of an existing one, into Review. It never approves or schedules anything. |
+| `decide_post` | Approver only | Record the person's own decision (approve, drop, send back, undo). Only shown to an approver's connection, and only for a decision they stated in the chat. Approving never publishes. |
+
+Read tools carry the MCP `readOnlyHint`; chat apps ask before every write.
+
+## Rules every agent follows
+
+1. Never publish. No tool posts to a social network. Publishing needs the person's approval and their confirm on the day, in the Pinch app.
+2. Never approve on your own judgment. Call decide_post only when the person clearly told you to, in this chat, for that post, and pass the version_id they saw.
+3. Keep pages apart. Send each post to the page it belongs to; Pinch refuses a post whose id or files belong to another page.
+4. Revise, don't resubmit. To change a post, send it again with the same external_id and a note saying what changed. It goes back to Review as a new version.
+5. Read the note. Before revising a sent-back post, read its latest note with list_sent_back or get_post.
+
+Pinch enforces these rules on the server. An agent that ignores them gets a refusal, not a post.
+
+## Files for agents
+
+- [llms.txt](https://pinchhq.com/llms.txt): a map of this site.
+- [llms-full.txt](https://pinchhq.com/llms-full.txt): every page as Markdown.
+- [Agent skills index](https://pinchhq.com/.well-known/agent-skills/index.json): `pinch-connect` and `pinch-drafting`.
+- Every page has a Markdown twin at its path plus `.md`.
+
+
+---
+
+<!-- https://pinchhq.com/pricing.md -->
+
+# Pinch pricing
+
+Pay for the channels you publish to. Unlimited posts and AI chats on every plan. Extra channels are $6 a month each. 14 days free, no card. [Get early access](mailto:hello@pinchhq.com?subject=Pinch%20early%20access).
+
+## Plans
+
+- **Solo: $29 a month.** Up to 3 channels. 1 brand, 2 people.
+- **Studio: $59 a month.** Up to 8 channels. 3 brands, 5 people.
+- **Agency: $99 a month.** Up to 15 channels. Unlimited brands and people.
+- **Extra channel: $6 a month** on any plan.
+
+## Questions
+
+### What counts as a channel?
+
+One connected account on one network, like a page's Instagram or its Facebook Page. A page posting to both uses two channels.
+
+### What if I need more channels?
+
+Add channels to any plan for $6 a month each, or move up a plan.
+
+### Do AI connections cost extra?
+
+No. AI chats connected over MCP are included on every plan, and so are unlimited posts.
+
+### Can I try it first?
+
+Yes. Every plan has a 14-day trial with no card. Paying yearly gets you two months free.
+
+### Which currency?
+
+US dollars, charged through our payment partner, which handles sales tax and VAT.

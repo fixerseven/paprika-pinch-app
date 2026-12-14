@@ -49,6 +49,8 @@ export interface ImportedPost {
   flags: Flag[];
   caption: string | null;
   captionRef: string | null;
+  /** The caption file exists in the queue but couldn't be read this run (e.g. a Dropbox online-only file). */
+  captionUnreadable?: boolean;
   media: MediaItem[];
   parts: Part[];
   legacyJobs: LegacyJob[];
@@ -131,6 +133,7 @@ export function mapQueue(rows: Record<string, string>[], ctx: MapContext): MapRe
     // Caption
     let caption: string | null = null;
     let captionRef: string | null = row.caption_file || null;
+    let captionUnreadable = false;
     if (captionRef) {
       const [file, key = postId] = captionRef.split("#");
       if (!safeRelPath(file)) {
@@ -138,7 +141,10 @@ export function mapQueue(rows: Record<string, string>[], ctx: MapContext): MapRe
         captionRef = null;
       } else {
         const res = ctx.caption(file, key);
-        if (!res) flags.push({ code: "caption_missing", text: "Caption file couldn't be read" });
+        if (!res) {
+          captionUnreadable = true;
+          flags.push({ code: "caption_missing", text: "Caption file couldn't be read" });
+        }
         else if (!res.found) flags.push({ code: "caption_missing", text: `No "## ${key}" section in the caption file` });
         else caption = res.text ?? "";
       }
@@ -223,6 +229,7 @@ export function mapQueue(rows: Record<string, string>[], ctx: MapContext): MapRe
       flags,
       caption,
       captionRef,
+      captionUnreadable,
       media,
       parts,
       legacyJobs,

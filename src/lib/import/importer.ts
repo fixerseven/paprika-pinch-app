@@ -201,6 +201,14 @@ export function importBrand(
         continue;
       }
 
+      if (p.captionUnreadable) {
+        // Keep what Pinch already has: an unreadable file (Dropbox online-only, a sync in
+        // progress) is not an empty caption, and must not become a new version.
+        summary.unchanged++;
+        warnings.push(`${p.externalId}: caption file couldn't be read; kept the current version`);
+        continue;
+      }
+
       const decided = !!q.humanDecided.get(existing.id);
       const latest = q.latestVersion.get(existing.id) as { id: number; number: number; content_hash: string };
       let changed = false;

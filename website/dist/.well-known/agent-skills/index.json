@@ -1,0 +1,19 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "skills": [
+    {
+      "name": "pinch-connect",
+      "type": "skill-md",
+      "description": "Use when a person wants their AI chat or agent to work with Pinch (approval-first social publishing) - connecting to the Pinch MCP server, reading the post calendar or review queue, or recording a decision the person stated. Covers the server URL, sign-in, the tools and the rules Pinch enforces.",
+      "url": "/.well-known/agent-skills/pinch-connect/SKILL.md",
+      "digest": "sha256:9903e203cbe28d8457bc7d708b818bbe9a376bf6946e8274f7e4d8a324b989fe"
+    },
+    {
+      "name": "pinch-drafting",
+      "type": "skill-md",
+      "description": "Use when drafting social posts for a person who reviews them in Pinch, or revising posts they sent back. Explains how to plan against the calendar, what a good submit_post call contains, and how versions and send-back notes work.",
+      "url": "/.well-known/agent-skills/pinch-drafting/SKILL.md",
+      "digest": "sha256:90a4f452ff9928fb0417534421549139c1853347b6591a8dfab99efb60d04848"
+    }
+  ]
+}
