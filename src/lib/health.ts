@@ -121,3 +121,14 @@ export function publishHealth(db: DB, brands: BrandConfig[], now = new Date()): 
   }
   return issues;
 }
+
+/**
+ * What the public /api/health endpoint says, for an uptime check outside the
+ * Mac mini: only whether the app answers and whether the publisher is running.
+ * No post ids, counts or names.
+ */
+export function liveness(db: DB, brands: BrandConfig[], now = new Date()): { ok: boolean; publisher: "ok" | "silent" | "off" } {
+  if (!brands.some(publishesViaPinch)) return { ok: true, publisher: "off" };
+  const silent = publishHealth(db, brands, now).some((i) => i.code === "publisher-silent");
+  return { ok: !silent, publisher: silent ? "silent" : "ok" };
+}
