@@ -157,6 +157,7 @@ export function importBrand(
   const nowIso = now.toISOString();
 
   db.transaction(() => {
+    const unreadable: string[] = [];
     for (const p of mapped.posts) {
       const fields = {
         brandId,
@@ -205,7 +206,7 @@ export function importBrand(
         // Keep what Pinch already has: an unreadable file (Dropbox online-only, a sync in
         // progress) is not an empty caption, and must not become a new version.
         summary.unchanged++;
-        warnings.push(`${p.externalId}: caption file couldn't be read; kept the current version`);
+        unreadable.push(p.externalId);
         continue;
       }
 
@@ -254,6 +255,11 @@ export function importBrand(
       saveJobs(existing.id);
       if (changed) summary.updated++;
       else summary.unchanged++;
+    }
+    // One line per run, not one per post: an online-only caption file holds every post in it.
+    if (unreadable.length) {
+      const list = unreadable.length > 6 ? `${unreadable.slice(0, 3).join(", ")} … ${unreadable.at(-1)}` : unreadable.join(", ");
+      warnings.push(`caption file couldn't be read for ${unreadable.length} post${unreadable.length > 1 ? "s" : ""} (${list}); kept the current versions. If it's in Dropbox, make the brand folder available offline.`);
     }
 
     db.prepare(`

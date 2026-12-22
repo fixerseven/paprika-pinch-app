@@ -41,7 +41,8 @@ describe("importBrand: Andar", () => {
     const a221 = post("andar", "A2-21");
     const v = db.prepare("SELECT caption FROM versions WHERE id = ?").get(a221.current_version_id) as any;
     expect(v.caption).toContain("₱500,000");
-    expect(s.warnings.join("\n")).toMatch(/A2-21: caption file couldn't be read/);
+    expect(s.warnings.join("\n")).toMatch(/caption file couldn't be read for \d+ posts? \([^)]*A2-21/);
+    expect(s.warnings.filter((w) => w.includes("caption file")).length).toBe(1);
     fs.rmSync(root, { recursive: true, force: true });
   });
 
