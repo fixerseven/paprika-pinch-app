@@ -161,3 +161,18 @@ describe("public health endpoint", () => {
     expect(liveness(db, brands, later(2))).toEqual({ ok: true, publisher: "ok" });
   });
 });
+
+describe("captions the importer couldn't read", () => {
+  it("shows one line per brand until the file can be read again", () => {
+    const id = (db.prepare("SELECT id FROM brands WHERE slug = 'andar'").get() as { id: number }).id;
+    const run = (w: string[]) =>
+      db.prepare("INSERT INTO import_runs (brand_id, started_at, warnings) VALUES (?, ?, ?)").run(id, NOW.toISOString(), JSON.stringify(w));
+    run(["caption file couldn't be read for 33 posts (A01, A02, A03 … A33); kept the current versions."]);
+    const hit = publishHealth(db, brands, NOW).filter((i) => i.code === "captions-unreadable");
+    expect(hit).toHaveLength(1);
+    expect(hit[0].text).toMatch(/33 posts/);
+    run([]);
+    expect(publishHealth(db, brands, NOW).some((i) => i.code === "captions-unreadable")).toBe(false);
+  });
+});
+

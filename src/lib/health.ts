@@ -34,7 +34,7 @@ export function recordRun(db: DB, outcome: { ok: boolean; error?: string }, now 
 }
 
 export interface HealthIssue {
-  code: "publisher-silent" | "publisher-error" | "backup-stale" | "post-failed" | "post-stuck" | "post-missed" | "channel-broken";
+  code: "publisher-silent" | "publisher-error" | "backup-stale" | "post-failed" | "post-stuck" | "post-missed" | "channel-broken" | "captions-unreadable";
   text: string;
   postId?: number;
   channelKey?: string;
@@ -53,6 +53,23 @@ export function publishHealth(db: DB, brands: BrandConfig[], now = new Date()): 
   const backup = getStatus(db, "backup.last_ok");
   if (backup && now.getTime() - Date.parse(backup.value) > BACKUP_STALE_MS)
     issues.push({ code: "backup-stale", text: `The nightly backup hasn't worked since ${backup.value.slice(0, 10)}` });
+  // The importer's last run per brand: an unreadable caption file means Pinch is showing old captions.
+  for (const b of brands) {
+    const run = db
+      .prepare("SELECT r.warnings FROM import_runs r JOIN brands x ON x.id = r.brand_id WHERE x.slug = ? ORDER BY r.id DESC LIMIT 1")
+      .get(b.slug) as { warnings: string } | undefined;
+    let ws: string[] = [];
+    try {
+      ws = run ? (JSON.parse(run.warnings) as string[]) : [];
+    } catch {}
+    const m = ws.map((w) => /^caption file couldn't be read for (\d+) post/.exec(w)).find(Boolean);
+    if (m)
+      issues.push({
+        code: "captions-unreadable",
+        channelKey: b.slug,
+        text: `${b.name}: Pinch can't read the caption file for ${m[1]} post${m[1] === "1" ? "" : "s"}, so it shows the captions it had. If it's in Dropbox, make the ${b.name} folder available offline.`,
+      });
+  }
   const pinch = brands.filter(publishesViaPinch).map((b) => b.slug);
   const liveJobs = (
     db.prepare("SELECT COUNT(*) AS n FROM publish_jobs WHERE source = 'pinch' AND status IN ('scheduled','sending')").get() as { n: number }
