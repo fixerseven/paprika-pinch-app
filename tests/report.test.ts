@@ -5,7 +5,7 @@ import { loadBrandConfig, syncBrands, type BrandConfig } from "@/lib/brands";
 import { decide } from "@/lib/review";
 import { submitPost } from "@/lib/maker";
 import { confirmPost, stopPost } from "@/lib/publish";
-import { publishingReport, reportText } from "@/lib/report";
+import { cleanRun, publishingReport, reportText } from "@/lib/report";
 
 const FIX = path.join(__dirname, "fixtures");
 const DAY = "2026-11-20";
@@ -113,4 +113,23 @@ describe("publishing report", () => {
     expect(text).toMatch(/1 planned\. The old pipeline sends these/);
     expect(text).not.toMatch(/Not confirmed in time/);
   });
+
+  it("counts clean posting days in a row, skipping empty days, until one breaks", () => {
+    const a = post("A50", "12:00");
+    approve(a);
+    confirm(a);
+    published(a);
+    const dayAfter = new Date("2026-11-21T15:00:00Z");
+    expect(cleanRun(db, brands, "andar", { now: dayAfter })).toEqual({ cleanDays: 1, brokenOn: null, brokenBy: null });
+    const late = new Date("2026-11-24T15:00:00Z"); // three empty days later
+    expect(cleanRun(db, brands, "andar", { now: late }).cleanDays).toBe(1);
+    const b = post("A51", "19:00");
+    approve(b);
+    confirm(b);
+    db.prepare("UPDATE posts SET state = 'failed' WHERE id = ?").run(b.id);
+    expect(cleanRun(db, brands, "andar", { now: dayAfter })).toMatchObject({ cleanDays: 0, brokenOn: DAY, brokenBy: "didn't go out" });
+    const legacy = brands.map((x) => (x.slug === "andar" ? { ...x, publishing: undefined } : x));
+    expect(cleanRun(db, legacy, "andar", { now: dayAfter }).cleanDays).toBe(0);
+  });
 });
+

@@ -160,3 +160,37 @@ export function reportText(rep: Report): string {
   }
   return lines.join("\n");
 }
+
+export interface CleanRun {
+  /** Days in a row, counting back from yesterday, that had posts and were clean. Days with no posts are skipped. */
+  cleanDays: number;
+  /** The day that broke the run, if one did within the window. */
+  brokenOn: string | null;
+  /** What broke it, in a few words. */
+  brokenBy: string | null;
+}
+
+/** The two-clean-weeks count for one page that posts through Pinch, over the last `windowDays` days. */
+export function cleanRun(db: DB, brands: BrandConfig[], brand: string, opts: { now?: Date; windowDays?: number } = {}): CleanRun {
+  const now = opts.now ?? new Date();
+  const tz = brands[0]?.timezone ?? "Asia/Manila";
+  const yesterday = addDays(todayIn(tz, now), -1);
+  let cleanDays = 0;
+  for (let i = 0; i < (opts.windowDays ?? 28); i++) {
+    const day = addDays(yesterday, -i);
+    const page = publishingReport(db, brands, { from: day, days: 1, now, brand }).pages[0];
+    if (!page || !page.postsThroughPinch) return { cleanDays: 0, brokenOn: null, brokenBy: null };
+    if (!page.planned) continue;
+    if (!page.clean) {
+      const why = [
+        page.doublePosts.length && "posted twice",
+        page.withoutBothYeses.length && "sent without both yeses",
+        page.missed.length && "confirmed but didn't go out",
+        page.failed.length && "didn't go out",
+      ].filter(Boolean) as string[];
+      return { cleanDays, brokenOn: day, brokenBy: why.join(", ") || "not clean" };
+    }
+    cleanDays++;
+  }
+  return { cleanDays, brokenOn: null, brokenBy: null };
+}
