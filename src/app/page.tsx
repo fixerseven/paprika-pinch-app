@@ -235,6 +235,10 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
           <span>Channels</span>
           <Icon name="right" />
         </Link>
+        <Link href="/stats" className="quiet">
+          <span>Numbers</span>
+          <Icon name="right" />
+        </Link>
       </div>
 
       {cards.length > 0 && (

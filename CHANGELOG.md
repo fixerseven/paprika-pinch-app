@@ -4,6 +4,7 @@ What changed on the Mac mini, newest first. Each deploy gets a tag (`v0.N`) and 
 
 ## Unreleased
 
+- **Numbers** screen (inbox → Numbers): per page, the last 7 and 30 days (posted, didn't go out, not confirmed, stopped, posted twice, hours from ready to yes) and the two-clean-weeks count: clean posting days in a row, and what last broke it.
 - The nightly backup also trims the LaunchAgents' logs in `data/` once one passes 5 MB (copy aside as `.1`, `.2`, `.3`, then empty in place; no restart needed). `import.log` had reached 53,000 lines.
 - Importer: one warning per run when a caption file can't be read (it was one per post, every 15 minutes), and a red line on the inbox naming the brand and the fix (make the folder available offline in Dropbox).
 - Speed: every screen shows a loading frame the moment it's tapped; tabs and the Review button react at once. Approve and Send back move to the next post straight away (the server catches up behind; a refused decision brings the card back with the reason). The next three posts' photos load ahead. Photos carry their file's tag in the URL, so the phone keeps them instead of asking the Mac again. The importer makes the small photo copies ahead of time. **Deploy note:** reinstall `com.paprika.pinch` (now `ProcessType Interactive`) and `com.paprika.pinch-import` (now `Background`) from `deploy/launchd/`.
